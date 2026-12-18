@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Clock, Plus } from "lucide-react";
 import { Button } from "../../component/ui/button";
+import { Input } from "../../component/ui/input";
 import { CreateContractDialog } from "../../component/CreateContractDialog";
 import { ContractTable } from "../../component/ContractTable";
 import { useToast } from "../../context/ToastContext";
@@ -52,6 +53,7 @@ export const ContractManagement: React.FC = () => {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [customerSearch, setCustomerSearch] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
   const [showCustomerDropdown, setShowCustomerDropdown] = useState(false);
   const [form, setForm] = useState({
     customerId: "",
@@ -95,13 +97,6 @@ export const ContractManagement: React.FC = () => {
     }
   }, [showCustomerDropdown]);
 
-  const activeContracts = monthlyContracts.filter(
-    (c) => c.contractStatus === "ACTIVE",
-  );
-  const closedContracts = monthlyContracts.filter(
-    (c) => c.contractStatus === "CLOSED",
-  );
-
   const getRoom = (roomId: number) => {
     return rooms.find((r) => r.roomNumber === roomId);
   };
@@ -109,6 +104,29 @@ export const ContractManagement: React.FC = () => {
   const getCustomer = (customerId: number) => {
     return customers.find((c) => c.id === customerId);
   };
+
+  const activeCount = monthlyContracts.filter(
+    (c) => c.contractStatus === "ACTIVE",
+  ).length;
+
+  const search = searchTerm.trim().toLowerCase();
+  const visibleContracts = monthlyContracts
+    .filter((c) => {
+      if (!search) return true;
+      const customer = getCustomer(c.customerId);
+      return (
+        String(c.roomId).includes(search) ||
+        (customer?.fullName.toLowerCase().includes(search) ?? false) ||
+        (customer?.phone.includes(search) ?? false)
+      );
+    })
+    .sort((a, b) => a.roomId - b.roomId);
+  const activeContracts = visibleContracts.filter(
+    (c) => c.contractStatus === "ACTIVE",
+  );
+  const closedContracts = visibleContracts.filter(
+    (c) => c.contractStatus === "CLOSED",
+  );
 
   // Available rooms for monthly contracts (MONTHLY or FLEXIBLE, and AVAILABLE)
   const availableRooms = rooms.filter(
@@ -219,7 +237,7 @@ export const ContractManagement: React.FC = () => {
                 ใช้งานอยู่
               </p>
               <p className="text-2xl font-black text-emerald-500">
-                {activeContracts.length}
+                {activeCount}
               </p>
             </div>
             <Button
@@ -245,11 +263,18 @@ export const ContractManagement: React.FC = () => {
         </div>
       </div>
 
+      {/* Search */}
+      <Input
+        placeholder="ค้นหาจากห้อง, ชื่อ, หรือเบอร์โทร..."
+        value={searchTerm}
+        onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
+      />
+
       {/* Active Contracts */}
       <ContractTable
         contracts={activeContracts}
         title="สัญญาปัจจุบัน (Active)"
-        emptyMessage="ไม่มีสัญญาที่รอดำเนินการในขณะนี้"
+        emptyMessage={search ? "ไม่พบสัญญาที่ค้นหา" : "ไม่มีสัญญาที่รอดำเนินการในขณะนี้"}
         accentColorClass="bg-emerald-400"
         getRoom={getRoom}
         getCustomer={getCustomer}
@@ -261,7 +286,7 @@ export const ContractManagement: React.FC = () => {
       <ContractTable
         contracts={closedContracts}
         title="สัญญาที่หมดไปแล้ว (Closed)"
-        emptyMessage="ไม่มีสัญญาที่หมดไปแล้วในขณะนี้"
+        emptyMessage={search ? "ไม่พบสัญญาที่ค้นหา" : "ไม่มีสัญญาที่หมดไปแล้วในขณะนี้"}
         accentColorClass="bg-red-400"
         getRoom={getRoom}
         getCustomer={getCustomer}
