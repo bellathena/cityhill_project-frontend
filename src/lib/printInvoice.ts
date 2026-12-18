@@ -47,16 +47,19 @@ function escapeText(value: string): string {
   return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
+function fmtNum(n: number): string {
+  return n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function amountWords(total: number): string {
+  const satang = Math.round(total * 100);
+  const baht = Math.floor(satang / 100);
+  return (baht === 0 ? 'ศูนย์' : toThaiWords(baht)) + 'บาท' +
+    (satang % 100 ? toThaiWords(satang % 100) + 'สตางค์' : 'ถ้วน');
+}
+
 function buildInvoicePage(inv: Invoice): string {
-  const fmtNum = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const fmtUnits = (n: number) => Number(n).toLocaleString('th-TH');
-
-  const intPart = Math.floor(inv.total);
-  const decPart = Math.round((inv.total - intPart) * 100);
-  const totalWords =
-    (intPart === 0 ? 'ศูนย์' : toThaiWords(intPart)) + 'บาท' +
-    (decPart > 0 ? toThaiWords(decPart) + 'สตางค์' : 'ถ้วน');
-
   const dateStr = new Date(inv.createdAt).toLocaleDateString('th-TH', {
     day: 'numeric', month: 'long', year: 'numeric',
   });
@@ -104,7 +107,7 @@ function buildInvoicePage(inv: Invoice): string {
   </table>
 
   <div class="words-row">
-    (&nbsp;<span class="words-inner">${totalWords}</span>&nbsp;)
+    (&nbsp;<span class="words-inner">${amountWords(inv.total)}</span>&nbsp;)
   </div>
 
   <div class="sig-section">
@@ -133,7 +136,12 @@ const printStyles = `
   @font-face{font-family:Sarabun;src:url('/fonts/sarabun/sarabun-thai-700-normal.woff2') format('woff2');font-weight:700;unicode-range:U+0E00-0E7F}
   *{margin:0;padding:0;box-sizing:border-box}
   body{font:18px/1.5 Sarabun,'TH Sarabun New',Arial,sans-serif;background:#fff;color:#000}
-  .page{width:180mm;min-height:266mm;margin:20px auto;border:1.5px solid #000;padding:8mm;display:flex;flex-direction:column}
+  .page{position:relative;width:180mm;min-height:266mm;margin:20px auto;border:1.5px solid #000;padding:8mm;display:flex;flex-direction:column}
+  .receipt-label{position:absolute;top:8mm;right:8mm;border:1px solid #555;padding:3px 12px;font-size:16px;font-weight:bold}
+  .watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);white-space:nowrap;font-size:48px;font-weight:bold;color:#000;opacity:.14;pointer-events:none;print-color-adjust:exact}
+  .receipt-info{display:grid;grid-template-columns:1fr auto;gap:8px 20px;margin:24px 0 32px;overflow-wrap:anywhere}
+  .receipt-info :nth-child(even){text-align:right}
+  .receipt-signature{margin-top:28mm}
   .title-main{text-align:center;font-weight:bold;font-size:22px;letter-spacing:2px}
   .title-sub{text-align:center;font-size:26px;font-weight:bold;margin-bottom:14px}
   .top-right{display:flex;justify-content:flex-end;margin-bottom:8px}
@@ -162,9 +170,9 @@ const printStyles = `
   }
 `;
 
-function printPages(title: string, pages: string): void {
+function printPages(title: string, pages: string): boolean {
   const win = window.open('', '_blank', 'width=860,height=1100');
-  if (!win) return;
+  if (!win) return false;
   win.document.write(`<!DOCTYPE html>
 <html lang="th"><head><meta charset="UTF-8"/><title>${escapeText(title)}</title><style>${printStyles}</style></head>
 <body>${pages}</body></html>`);
@@ -180,6 +188,7 @@ function printPages(title: string, pages: string): void {
     });
     win.print();
   });
+  return true;
 }
 
 export function printInvoice(inv: Invoice): void {
@@ -188,4 +197,66 @@ export function printInvoice(inv: Invoice): void {
 
 export function printAllInvoices(invoices: Invoice[]): void {
   if (invoices.length) printPages('ใบแจ้งหนี้ทั้งหมด', invoices.map(buildInvoicePage).join(''));
+}
+
+export interface ReceiptInvoice {
+  id: number;
+  invoiceDate: string;
+  paymentStatus: string;
+  monthlyContract?: { roomId: number; customer?: { fullName: string } };
+  payments?: { id: number; amountPaid: number; paymentMethod: string; paymentDate: string }[];
+}
+
+export function paymentMethodLabel(method: string): string {
+  switch (method) {
+    case 'CASH': return 'เงินสด';
+    case 'TRANSFER': return 'โอนเงิน';
+    case 'CREDIT_CARD': return 'บัตรเครดิต';
+    default: return 'ไม่ระบุ';
+  }
+}
+
+export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolean {
+  const payment = invoice.payments?.find(p => p.id === paymentId);
+  if (invoice.paymentStatus !== 'PAID' || !payment) return false;
+  const amount = Number(payment.amountPaid);
+  const paidAt = new Date(payment.paymentDate);
+  if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(paidAt.getTime())) return false;
+
+  const date = paidAt.toLocaleDateString('th-TH', {
+    timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric',
+  });
+  const period = new Date(invoice.invoiceDate).toLocaleDateString('th-TH', {
+    timeZone: 'Asia/Bangkok', month: 'long', year: 'numeric',
+  });
+  const number = `RC-${payment.id}`;
+  const contract = invoice.monthlyContract;
+  const page = (copy: boolean) => `
+<div class="page">
+  <div class="receipt-label">${copy ? 'สำเนา' : 'ต้นฉบับ'}</div>
+  ${copy ? '<div class="watermark">ใบเสร็จฉบับนี้เป็นสำเนา</div>' : ''}
+  <div class="title-main">CITYHILL APARTMENT</div>
+  <div class="title-sub">ใบเสร็จรับเงิน</div>
+  <div class="receipt-info">
+    <div>เลขที่ใบเสร็จ <strong>${escapeText(number)}</strong></div>
+    <div>วันที่รับเงิน ${date}</div>
+    <div>ได้รับเงินจาก <strong>${escapeText(contract?.customer?.fullName ?? '—')}</strong></div>
+    <div>ห้อง ${escapeText(String(contract?.roomId ?? '—'))}</div>
+  </div>
+  <table class="charges">
+    <colgroup><col/><col style="width:25%"/><col style="width:31%"/></colgroup>
+    <thead><tr><th scope="col">รายการ</th><th scope="col">วิธีชำระ</th><th scope="col">จำนวนเงิน (บาท)</th></tr></thead>
+    <tbody><tr>
+      <th scope="row">ชำระตามใบแจ้งหนี้ #${escapeText(String(invoice.id))}<br/>ประจำเดือน ${period}</th>
+      <td>${paymentMethodLabel(payment.paymentMethod)}</td>
+      <td>${fmtNum(amount)}</td>
+    </tr></tbody>
+    <tfoot><tr><th scope="row" colspan="2">ยอดรับเงิน (บาท)</th><td>${fmtNum(amount)}</td></tr></tfoot>
+  </table>
+  <div class="words-row">(<span class="words-inner">${amountWords(amount)}</span>)</div>
+  <div class="sig-section receipt-signature">
+    <div class="sig-block">ลงชื่อ <span class="sig-line"></span><br/>ผู้รับเงิน</div>
+  </div>
+</div>`;
+  return printPages(`ใบเสร็จรับเงิน ${number}`, page(false) + page(true));
 }

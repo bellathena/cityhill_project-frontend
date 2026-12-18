@@ -8,7 +8,7 @@ import { ConfirmDialog } from '../component/dialog';
 import { BillingInvoiceTable } from '../component/BillingInvoiceTable';
 import api from '../lib/axios';
 import { useToast } from '../context/ToastContext';
-import { printInvoice, printAllInvoices, type Invoice as PrintInvoice, THAI_MONTHS } from '../lib/printInvoice';
+import { printInvoice, printReceipt, printAllInvoices, type Invoice as PrintInvoice, THAI_MONTHS } from '../lib/printInvoice';
 
 interface UtilityType { id: number; uType: string; ratePerUnit: number; }
 interface UsageRecord { monthlyContractId: number | null; id: number; roomId: number; recordDate: string; utilityUnit: number; uTypeId: number; month: number; year: number; }
@@ -352,6 +352,10 @@ const Billing: React.FC = () => {
         statusBadge={statusBadge}
         onPay={(invoiceId) => navigate(`/billing/payment/${invoiceId}`)}
         onPrint={handlePrintOne}
+        onReceipt={(inv) => {
+          if (inv.payments?.length !== 1) return navigate(`/billing/payment/${inv.id}`);
+          if (!printReceipt(inv, inv.payments[0].id)) addToast('เปิดใบเสร็จไม่ได้ กรุณาตรวจสอบข้อมูลและอนุญาตป๊อปอัป', 'error');
+        }}
         onDelete={(invoiceId) => setConfirmDelete({ open: true, id: invoiceId })}
         editingInvoiceDateId={editingInvoiceDate?.id ?? null}
         editingInvoiceDateValue={editingInvoiceDate?.value ?? ''}

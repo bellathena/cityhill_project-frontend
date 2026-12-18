@@ -1,5 +1,5 @@
 import React from 'react';
-import { CreditCard, Printer, Trash2, Edit2, Check, X } from 'lucide-react';
+import { CreditCard, Printer, Receipt, Trash2, Edit2, Check, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { ThaiDateField } from './ui/ThaiDateField';
 
@@ -35,6 +35,7 @@ interface BillingInvoiceTableProps {
   statusBadge: (status: string) => React.ReactNode;
   onPay: (invoiceId: number) => void;
   onPrint: (invoice: InvoiceItem) => void;
+  onReceipt: (invoice: InvoiceItem) => void;
   onDelete: (invoiceId: number) => void;
   editingInvoiceDateId?: number | null;
   editingInvoiceDateValue?: string;
@@ -54,6 +55,7 @@ export const BillingInvoiceTable: React.FC<BillingInvoiceTableProps> = ({
   statusBadge,
   onPay,
   onPrint,
+  onReceipt,
   onDelete,
   editingInvoiceDateId,
   editingInvoiceDateValue,
@@ -147,6 +149,15 @@ export const BillingInvoiceTable: React.FC<BillingInvoiceTableProps> = ({
                             title="บันทึกการชำระเงิน"
                           >
                             <CreditCard size={16} />
+                          </button>
+                        )}
+                        {inv.paymentStatus === 'PAID' && !!inv.payments?.length && (
+                          <button
+                            onClick={() => onReceipt(inv)}
+                            className="flex items-center gap-1 whitespace-nowrap rounded-lg p-2 text-emerald-700 hover:bg-emerald-50"
+                            title={inv.payments.length === 1 ? 'พิมพ์ใบเสร็จต้นฉบับและสำเนา' : 'เลือกใบเสร็จจากประวัติการชำระ'}
+                          >
+                            <Receipt size={16} /> ใบเสร็จ
                           </button>
                         )}
                         <button
