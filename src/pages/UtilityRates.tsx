@@ -27,6 +27,7 @@ interface Utility {
   id: number;
   uType: string;
   ratePerUnit: number;
+  useMeter: boolean;
 }
 
 const ICON_OPTIONS = [
@@ -202,6 +203,8 @@ export const UtilityRates: React.FC = () => {
   const [utilities, setUtilities] = useState<Utility[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editMeter, setEditMeter] = useState(false);
+  const [newMeter, setNewMeter] = useState(false);
   const [editRate, setEditRate] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
   const [newType, setNewType] = useState("");
@@ -234,6 +237,7 @@ export const UtilityRates: React.FC = () => {
   const handleSaveRate = async (id: number) => {
     try {
       await api.put(`/utilities/${id}`, {
+        useMeter: editMeter,
         ratePerUnit: parseFloat(editRate) || 0,
       });
       const updated = { ...loadIconOverrides(), [id]: editIconKey };
@@ -255,6 +259,7 @@ export const UtilityRates: React.FC = () => {
     try {
       await api.post("/utilities", {
         uType: newType.trim(),
+        useMeter: newMeter,
         ratePerUnit: parseFloat(newRate) || 0,
       });
       addToast("เพิ่มค่าบริการสำเร็จ", "success");
@@ -269,6 +274,7 @@ export const UtilityRates: React.FC = () => {
         setIconOverrides(updated);
       }
       setNewType("");
+      setNewMeter(false);
       setNewRate("");
       setNewIconKey("wrench");
       setShowAddForm(false);
@@ -283,8 +289,8 @@ export const UtilityRates: React.FC = () => {
       await api.delete(`/utilities/${confirmData.id}`);
       addToast("ลบสำเร็จ", "success");
       fetchUtilities();
-    } catch {
-      addToast("ไม่สามารถลบได้", "error");
+    } catch (err: any) {
+      addToast(err.response?.data?.error || "ไม่สามารถลบได้", "error");
     } finally {
       setConfirmData({ isOpen: false, id: null });
     }
@@ -312,6 +318,7 @@ export const UtilityRates: React.FC = () => {
             onClick={() => {
               setShowAddForm(true);
               setNewType("");
+              setNewMeter(false);
               setNewRate("");
               setNewIconKey("wrench");
             }}
@@ -361,7 +368,7 @@ export const UtilityRates: React.FC = () => {
                       <span
                         className={`text-xs px-2 py-0.5 rounded-full border ${theme.badge} font-medium`}
                       >
-                        อัตราต่อหน่วย
+                        {u.useMeter ? "จดเลขมิเตอร์" : "กรอกจำนวนหน่วย"}
                       </span>
                     </div>
                   </div>
@@ -371,6 +378,7 @@ export const UtilityRates: React.FC = () => {
                         onClick={() => {
                           setEditingId(u.id);
                           setEditRate(u.ratePerUnit.toString());
+                          setEditMeter(u.useMeter);
                           setEditIconKey(
                             iconOverrides[u.id] ?? getAutoIconKey(u.uType),
                           );
@@ -424,6 +432,10 @@ export const UtilityRates: React.FC = () => {
                           บาท
                         </span>
                       </div>
+                      <label className="flex items-center gap-2 text-sm text-gray-700">
+                        <input type="checkbox" checked={editMeter} onChange={(e) => setEditMeter(e.target.checked)} />
+                        จดเลขมิเตอร์สำหรับรายการใหม่
+                      </label>
                       <div className="flex gap-2 pt-1">
                         <Button
                           onClick={() => handleSaveRate(u.id)}
@@ -510,6 +522,10 @@ export const UtilityRates: React.FC = () => {
                     className="bg-gray-50"
                   />
                 </div>
+                <label className="flex items-center gap-2 text-sm text-gray-700">
+                  <input type="checkbox" checked={newMeter} onChange={(e) => setNewMeter(e.target.checked)} />
+                  จดเลขมิเตอร์สำหรับรายการใหม่
+                </label>
                 <div className="flex gap-2 pt-1">
                   <Button
                     onClick={handleAdd}

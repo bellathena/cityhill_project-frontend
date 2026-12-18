@@ -11,7 +11,7 @@ import { useToast } from '../context/ToastContext';
 import { printInvoice, printAllInvoices, type Invoice as PrintInvoice, THAI_MONTHS } from '../lib/printInvoice';
 
 interface UtilityType { id: number; uType: string; ratePerUnit: number; }
-interface UsageRecord { id: number; roomId: number; recordDate: string; utilityUnit: number; uTypeId: number; month: number; year: number; }
+interface UsageRecord { monthlyContractId: number | null; id: number; roomId: number; recordDate: string; utilityUnit: number; uTypeId: number; month: number; year: number; }
 interface Contract {
   id: number; roomId: number; customerId: number; monthlyRentRate: number; contractStatus: string;
   customer?: { fullName: string; phone: string };
@@ -117,6 +117,7 @@ const Billing: React.FC = () => {
   const calcGrandTotal = (contract: Contract): number => {
     let total = contract.monthlyRentRate;
     const roomUsages = usages.filter((u) =>
+      (u.monthlyContractId == null || u.monthlyContractId === contract.id) &&
       u.roomId === contract.roomId &&
       u.month === selectedMonth + 1 &&
       u.year === selectedYear
@@ -140,6 +141,7 @@ const Billing: React.FC = () => {
     const invYear = invDate.getFullYear();
     const invMonth = invDate.getMonth();
     const roomUsages = usages.filter((u) =>
+      (u.monthlyContractId == null || u.monthlyContractId === inv.monthlyContractId) &&
       u.roomId === (contract?.roomId ?? -1) && u.month === invMonth + 1 && u.year === invYear
     );
 
@@ -154,10 +156,10 @@ const Billing: React.FC = () => {
       const amount = u.utilityUnit * ut.ratePerUnit;
       const lowerType = ut.uType.toLowerCase();
       if (lowerType.includes('ไฟ') || lowerType.includes('electric')) {
-        electricityUnits += u.utilityUnit;
+        electricityUnits += Number(u.utilityUnit);
         electricityAmount += amount;
       } else if (lowerType.includes('น้ำ') || lowerType.includes('water')) {
-        waterUnits += u.utilityUnit;
+        waterUnits += Number(u.utilityUnit);
         waterAmount += amount;
       } else {
         otherItems.push({ name: `${ut.uType} (${Number(u.utilityUnit).toLocaleString('th-TH')} หน่วย)`, amount });

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Outlet, Link, useLocation } from "react-router";
+import { version } from "../../package.json";
 import {
   Home,
   FileText,
@@ -230,20 +231,14 @@ export default function MainLayout() {
           })}
         </nav>
 
-        {/* Footer / User Info */}
-        <div
-          className={`
-      p-4 border-t border-blue-700/50 text-blue-300 text-xs
-      flex items-center
-      ${!sidebarOpen && !isMobile ? "justify-center" : "justify-between"}
-  `}
-        >
+        <footer className="border-t border-blue-700/50 py-4 text-xs text-blue-200">
           {(sidebarOpen || isMobile) && (
-            <span className="whitespace-nowrap transition-opacity duration-300">
+            <p className="mb-1 px-4 whitespace-nowrap">
               © {new Date().getFullYear()} Thanaporn Jindarat
-            </span>
+            </p>
           )}
-        </div>
+          <p className={sidebarOpen || isMobile ? "px-4" : "text-center"}>v{version}</p>
+        </footer>
       </aside>
 
       {/* Main Content */}

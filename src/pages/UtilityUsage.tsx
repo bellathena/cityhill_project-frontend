@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { isAxiosError } from 'axios';
 import { ClipboardList, Save, Zap, Droplets } from 'lucide-react';
 import { Button } from '../component/ui/button';
 import { Input } from '../component/ui/input';
@@ -15,6 +16,7 @@ interface UtilityType {
   id: number;
   uType: string;
   ratePerUnit: number;
+  useMeter: boolean;
 }
 
 interface Contract {
@@ -23,6 +25,9 @@ interface Contract {
   customerId: number;
   monthlyRentRate: number;
   contractStatus: string;
+  startDate: string;
+  endDate?: string;
+  invoices: { invoiceDate: string; paymentStatus: string; _count?: { payments: number } }[];
   customer?: { fullName: string };
   room?: { roomNumber: number; floor?: number };
 }
@@ -31,23 +36,28 @@ interface UsageRecord {
   id: number;
   roomId: number;
   recordDate: string;
-  utilityUnit: number;
+  utilityUnit: string;
+  monthlyContractId: number | null;
+  previousReading: string | null;
+  currentReading: string | null;
   uTypeId: number;
   month: number;
   year: number;
 }
 
-interface CellData {
+interface Draft {
   value: string;
-  existingId?: number;
+  previous: string;
+  error?: string;
+  conflict?: UsageRecord;
 }
 
-interface RowData {
-  [uTypeId: string]: CellData;
+function usageUnits({ value, previous }: Draft, meter: boolean) {
+  const valid = (input: string) => /^\d{1,10}(\.\d{1,2})?$/.test(input);
+  if (!valid(value) || (meter && !valid(previous))) return null;
+  const units = (Math.round(Number(value) * 100) - (meter ? Math.round(Number(previous) * 100) : 0)) / 100;
+  return units >= 0 && units < 100000000 ? units : null;
 }
-
-// Match usages by the integer month/year fields stored on the record,
-// not by parsing the recordDate string (which can shift across timezones).
 
 const getUtilityIcon = (uType: string) => {
   const lower = uType.toLowerCase();
@@ -84,11 +94,11 @@ export const UtilityUsage: React.FC = () => {
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [usages, setUsages] = useState<UsageRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [rowData, setRowData] = useState<Record<number, RowData>>({});
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [progress, setProgress] = useState<{ key: string; index: number; total: number } | null>(null);
+  const saving = progress !== null;
 
   useEffect(() => { fetchData(); }, []);
-
-  useEffect(() => { buildRowData(); }, [selectedMonth, selectedYear, contracts, usages, utilityTypes]);
 
   const fetchData = async () => {
     setIsLoading(true);
@@ -111,41 +121,37 @@ export const UtilityUsage: React.FC = () => {
     }
   };
 
-  const buildRowData = () => {
-    const data: Record<number, RowData> = {};
-
-    contracts.forEach((c) => {
-      const row: RowData = {};
-      utilityTypes.forEach((ut) => {
-        const existing = usages.find((u) =>
-          u.roomId === c.roomId &&
-          u.uTypeId === ut.id &&
-          u.month === selectedMonth + 1 &&
-          u.year === selectedYear
-        );
-        row[ut.id] = {
-          value: existing ? String(existing.utilityUnit) : '',
-          existingId: existing?.id,
-        };
-      });
-      data[c.id] = row;
+  const month = selectedMonth + 1;
+  const period = selectedYear * 12 + month;
+  const monthKey = `${selectedYear}-${String(month).padStart(2, '0')}`;
+  const records = new Map(usages.map(u => [`${u.roomId}:${u.uTypeId}:${u.year * 12 + u.month}`, u]));
+  const rowData = Object.fromEntries(contracts.map(c => {
+    const paid = c.invoices?.some(i => i.invoiceDate.startsWith(monthKey) && (i.paymentStatus === 'PAID' || i._count?.payments > 0));
+    const cells = utilityTypes.map(ut => {
+      const prefix = `${c.roomId}:${ut.id}:`;
+      const key = `${c.id}:${ut.id}:${period}`;
+      const existing = records.get(prefix + period);
+      const prior = records.get(prefix + (period - 1));
+      const meter = existing ? existing.currentReading != null : ut.useMeter;
+      const carried = meter && prior?.monthlyContractId === c.id ? prior.currentReading : null;
+      const otherTenant = existing?.currentReading != null && existing.monthlyContractId !== c.id;
+      const original = {
+        value: String(existing?.currentReading ?? existing?.utilityUnit ?? ''),
+        previous: String(carried ?? existing?.previousReading ?? ''),
+      };
+      const draft = { ...original, ...drafts[key] };
+      if (carried != null) draft.previous = String(carried);
+      const dirty = draft.value !== original.value || draft.previous !== original.previous;
+      const units = usageUnits(draft, meter);
+      return [ut.id, { key, existing, meter, locked: carried != null, otherTenant, paid,
+        draft, dirty, units, cost: (units ?? 0) * Number(ut.ratePerUnit) }] as const;
     });
-    setRowData(data);
-  };
+    return [c.id, Object.fromEntries(cells)] as const;
+  }));
 
-  const updateCell = (contractId: number, uTypeId: number, value: string) => {
-    setRowData((prev) => ({
-      ...prev,
-      [contractId]: {
-        ...prev[contractId],
-        [uTypeId]: { ...prev[contractId]?.[uTypeId], value },
-      },
-    }));
-  };
-
-  const getCellCost = (contractId: number, ut: UtilityType): number => {
-    const val = parseFloat(rowData[contractId]?.[ut.id]?.value || '0') || 0;
-    return val * Number(ut.ratePerUnit);
+  const getCellCost = (contractId: number, ut: UtilityType) => {
+    const cell = rowData[contractId][ut.id];
+    return cell.otherTenant ? 0 : cell.cost;
   };
 
   const getRoomTotal = (contractId: number, rent: number): number => {
@@ -163,63 +169,84 @@ export const UtilityUsage: React.FC = () => {
   ).sort((a, b) => a - b);
 
   const displayedContracts = contracts.filter((c) => {
+    if (c.startDate.slice(0, 7) > monthKey || (c.endDate && c.endDate.slice(0, 7) < monthKey)) return false;
     if (selectedFloor === 'all') return true;
     return getContractFloor(c) === Number(selectedFloor);
   });
 
   const handleSave = async () => {
-    // Build recordDate without timezone issues
-    const mm = String(selectedMonth + 1).padStart(2, '0');
-    const recordDate = `${selectedYear}-${mm}-01`;
-    const promises: Promise<any>[] = [];
+    if (saving) return;
+    const edits = displayedContracts.flatMap(c => utilityTypes.map(ut => ({ c, ut, cell: rowData[c.id][ut.id] })))
+      .filter(({ cell }) => cell.dirty && !cell.otherTenant && !cell.paid);
+    if (!edits.length) return addToast('ไม่มีข้อมูลที่ต้องบันทึก', 'warning');
+    const invalid = edits.find(({ cell }) => cell.units == null);
+    if (invalid) return addToast(`ตรวจสอบ${invalid.ut.uType} ห้อง ${invalid.c.roomId} ก่อนบันทึก`, 'warning');
 
-    displayedContracts.forEach((c) => {
-      const row = rowData[c.id];
-      if (!row) return;
-      utilityTypes.forEach((ut) => {
-        const cell = row[ut.id];
-        if (!cell) return;
-        const val = parseFloat(cell.value) || 0;
-        if (val > 0) {
-          if (cell.existingId) {
-            promises.push(api.put(`/utility-usages/${cell.existingId}`, { utilityUnit: val, month: selectedMonth + 1, year: selectedYear }));
-          } else {
-            promises.push(api.post('/utility-usages', {
-              roomId: c.roomId,
-              month: selectedMonth + 1,
-              year: selectedYear,
-              recordDate,
-              utilityUnit: val,
-              uTypeId: ut.id,
-            }));
-          }
-        }
-      });
-    });
-
-    if (promises.length === 0) {
-      addToast('ไม่มีข้อมูลที่ต้องบันทึก', 'warning');
-      return;
-    }
-
+    let saved = 0;
+    let cancelled = 0;
+    const failures: string[] = [];
     try {
-      await Promise.all(promises);
-      addToast('บันทึกข้อมูลสำเร็จ', 'success');
-      const { data } = await api.get('/utility-usages');
-      setUsages(data || []);
-    } catch {
-      addToast('เกิดข้อผิดพลาดในการบันทึก', 'error');
+      for (const [index, { c, ut, cell }] of edits.entries()) {
+        const { key, existing, draft, meter } = cell;
+        if (draft.conflict) {
+          failures.push(`ห้อง ${c.roomId} ${ut.uType}`);
+          continue;
+        }
+        setProgress({ key, index: index + 1, total: edits.length });
+        const payload = meter
+          ? { monthlyContractId: c.id, currentReading: draft.value, previousReading: draft.previous }
+          : { utilityUnit: draft.value };
+        const expected = meter
+          ? { currentReading: existing?.currentReading, previousReading: existing?.previousReading }
+          : { utilityUnit: existing?.utilityUnit };
+        const save = (confirmation?: string) => existing
+          ? api.put(`/utility-usages/${existing.id}`, { ...payload, expected, confirmation })
+          : api.post('/utility-usages', { roomId: c.roomId, uTypeId: ut.id, year: selectedYear, month, ...payload, confirmation });
+
+        try {
+          const response = await save().catch(err => {
+            const message = err.response?.data?.confirmation;
+            if (!message) throw err;
+            return window.confirm(`${message}\nยืนยันการปรับยอดหรือไม่?`) ? save(message) : null;
+          });
+          if (!response) {
+            cancelled++;
+            continue;
+          }
+          const { adjustedNext, ...record } = response.data;
+          const updates: UsageRecord[] = adjustedNext ? [record, adjustedNext] : [record];
+          setUsages(prev => [...prev.filter(u => !updates.some(item => item.id === u.id)), ...updates]);
+          setDrafts(prev => {
+            const next = { ...prev };
+            delete next[key];
+            return next;
+          });
+          saved++;
+        } catch (err) {
+          const details = isAxiosError(err) ? err.response?.data : undefined;
+          const error = details?.error || 'ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง';
+          failures.push(`ห้อง ${c.roomId} ${ut.uType}`);
+          setDrafts(prev => ({ ...prev, [key]: { ...draft, error, conflict: details?.currentUsage } }));
+        }
+      }
+    } finally {
+      setProgress(null);
     }
+    if (saved === edits.length) return addToast(`บันทึกครบ ${saved} รายการ`, 'success');
+    const summary = [`บันทึกแล้ว ${saved}/${edits.length} รายการ`];
+    if (failures.length) summary.push(`ไม่สำเร็จ ${failures.length} รายการ (${failures[0]}${failures.length > 1 ? ' และรายการที่แสดงสีแดง' : ''})`);
+    if (cancelled) summary.push(`ยกเลิก ${cancelled} รายการ`);
+    addToast(summary.join(' · '), failures.length && !saved ? 'error' : 'warning');
   };
 
   const buddhistYears = Array.from({ length: 5 }, (_, i) => now.getFullYear() - 2 + i);
   const fmt = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  // Summary stats
-  const filledCount = displayedContracts.filter((c) => {
-    const row = rowData[c.id];
-    return row && utilityTypes.some((ut) => parseFloat(row[ut.id]?.value || '0') > 0);
-  }).length;
+  const hasSavedUsage = (c: Contract) => utilityTypes.some(ut => {
+    const cell = rowData[c.id][ut.id];
+    return cell.existing && !cell.otherTenant;
+  });
+  const filledCount = displayedContracts.filter(hasSavedUsage).length;
 
   return (
     <div className="space-y-6">
@@ -242,27 +269,28 @@ export const UtilityUsage: React.FC = () => {
         <div className="flex flex-wrap items-end gap-4">
           <div className="flex-1 min-w-[160px]">
             <label className="block text-sm font-medium text-gray-700 mb-1">เดือน</label>
-            <Select value={selectedMonth} onChange={(e) => setSelectedMonth(Number(e.target.value))}>
+            <Select disabled={saving} value={selectedMonth} onChange={(e) => setSelectedMonth(Number(e.target.value))}>
               {THAI_MONTHS.map((m, i) => (<option key={i} value={i}>{m}</option>))}
             </Select>
           </div>
           <div className="flex-1 min-w-[160px]">
             <label className="block text-sm font-medium text-gray-700 mb-1">ปี (ค.ศ.)</label>
-            <Select value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))}>
+            <Select disabled={saving} value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))}>
               {buddhistYears.map((y) => (<option key={y} value={y}>{y + 543} ({y})</option>))}
             </Select>
           </div>
           <div className="flex-1 min-w-[160px]">
             <label className="block text-sm font-medium text-gray-700 mb-1">ชั้น</label>
-            <Select value={selectedFloor} onChange={(e) => setSelectedFloor(e.target.value)}>
+            <Select disabled={saving} value={selectedFloor} onChange={(e) => setSelectedFloor(e.target.value)}>
               <option value="all">ทุกชั้น</option>
               {floorOptions.map((floor) => (
                 <option key={floor} value={String(floor)}>ชั้น {floor}</option>
               ))}
             </Select>
           </div>
-          <Button onClick={handleSave} className="flex items-center gap-2 whitespace-nowrap">
-            <Save size={16} /> บันทึกข้อมูล
+          <Button disabled={saving || isLoading} onClick={handleSave} className="flex items-center gap-2 whitespace-nowrap">
+            <Save size={16} />
+            <span role="status">{progress ? `กำลังบันทึก ${progress.index}/${progress.total}` : 'บันทึกข้อมูล'}</span>
           </Button>
         </div>
       </div>
@@ -284,7 +312,7 @@ export const UtilityUsage: React.FC = () => {
         <div className="flex items-center gap-3 px-4 py-3 rounded-xl border bg-emerald-50 border-emerald-200">
           <div>
             <p className="text-xs font-medium text-gray-500">บันทึกแล้ว</p>
-            <p className="text-lg font-bold text-emerald-700">{filledCount} <span className="text-xs font-normal">/ {contracts.length} ห้อง</span></p>
+            <p className="text-lg font-bold text-emerald-700">{filledCount} <span className="text-xs font-normal">/ {displayedContracts.length} ห้อง</span></p>
           </div>
         </div>
       </div>
@@ -296,7 +324,7 @@ export const UtilityUsage: React.FC = () => {
             บันทึกเดือน {THAI_MONTHS[selectedMonth]} {selectedYear + 543}
           </h2>
           <span className="text-sm text-gray-500">
-            {filledCount} / {displayedContracts.length} ห้องที่บันทึกแล้ว
+            {filledCount} / {displayedContracts.length} ห้องที่บันทึกอย่างน้อย 1 รายการ
           </span>
         </div>
 
@@ -335,7 +363,7 @@ export const UtilityUsage: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {displayedContracts.map((c) => {
-                  const hasData = utilityTypes.some((ut) => parseFloat(rowData[c.id]?.[ut.id]?.value || '0') > 0);
+                  const hasData = hasSavedUsage(c);
                   const roomTotal = getRoomTotal(c.id, c.monthlyRentRate);
 
                   return (
@@ -359,34 +387,60 @@ export const UtilityUsage: React.FC = () => {
                       {/* utility inputs */}
                       {utilityTypes.map((ut) => {
                         const colors = getUtilityColor(ut.uType);
-                        const val = parseFloat(rowData[c.id]?.[ut.id]?.value || '0') || 0;
-                        const cost = val * Number(ut.ratePerUnit);
-                        const hasSaved = !!rowData[c.id]?.[ut.id]?.existingId;
+                        const cell = rowData[c.id][ut.id];
+                        const { draft, meter, units, dirty, existing, paid } = cell;
+                        const pending = progress?.key === cell.key;
+                        const failed = dirty && !pending && draft.error;
+                        const latest = draft.conflict;
+                        const field = (name: 'value' | 'previous', label: string) => (
+                          <label className="flex items-center justify-between gap-2 text-xs text-gray-700">
+                            {label}
+                            <Input type="number" min="0" step="0.01" inputMode="decimal"
+                              aria-label={`ห้อง ${c.roomId} ${ut.uType} ${label}`}
+                              disabled={saving || paid || !!latest} value={draft[name]} placeholder="—"
+                              onChange={e => {
+                                const value = e.target.value;
+                                setDrafts(prev => ({ ...prev, [cell.key]: { ...draft, [name]: value, error: undefined } }));
+                              }}
+                              className="max-w-32 bg-white text-right text-sm tabular-nums disabled:bg-gray-100" />
+                          </label>
+                        );
 
                         return (
                           <td key={ut.id} className="px-3 py-2">
-                            <div className={`rounded-lg border p-2 ${colors.bg} ${colors.border}`}>
-                              <div className="flex items-center gap-1.5">
-                                <Input
-                                  type="number"
-                                  min="0"
-                                  placeholder="0"
-                                  value={rowData[c.id]?.[ut.id]?.value ?? ''}
-                                  onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                                    updateCell(c.id, ut.id, e.target.value)
-                                  }
-                                  className="w-24 text-center"
-                                />
-                                <span className="text-xs text-gray-400">หน่วย</span>
-                              </div>
-                              {val > 0 ? (
-                                <p className={`text-[11px] mt-1 font-medium text-center ${colors.text}`}>
-                                  = {fmt(cost)} บาท
+                            {cell.otherTenant ? <p className="text-xs text-amber-800">มีรายการของสัญญาอื่นแล้ว</p> : (
+                              <div className={`min-w-48 space-y-1.5 rounded-lg border p-2 ${colors.bg} ${colors.border}`}>
+                                {meter && (cell.locked ? (
+                                  <p className="flex justify-between px-1 text-xs text-gray-600">
+                                    ครั้งก่อน <span className="tabular-nums">{draft.previous}</span>
+                                  </p>
+                                ) : field('previous', 'เลขตั้งต้น'))}
+                                {field('value', meter ? 'ปัจจุบัน' : 'หน่วย')}
+                                {units != null ? (
+                                  <p className={`text-right text-xs font-medium tabular-nums ${colors.text}`}>
+                                    {meter && `${units} หน่วย · `}{fmt(cell.cost)} บาท
+                                  </p>
+                                ) : dirty && (
+                                  <p className="text-xs text-red-700">
+                                    {meter && draft.previous && draft.value && Number(draft.value) < Number(draft.previous)
+                                      ? 'เลขปัจจุบันต่ำกว่าเลขครั้งก่อน' : 'กรอกให้ครบ ทศนิยมไม่เกิน 2 ตำแหน่ง'}
+                                  </p>
+                                )}
+                                <p className={`text-right text-xs ${failed ? 'text-red-700' : pending ? 'text-blue-700' : dirty ? 'text-amber-800' : existing ? 'text-emerald-700' : 'text-gray-600'}`}>
+                                  {paid ? 'ล็อก · รับชำระแล้ว' : pending ? 'กำลังบันทึก' : failed ? `บันทึกไม่สำเร็จ · ${failed}` :
+                                    dirty ? 'รอบันทึก' : existing ? 'บันทึกแล้ว' : 'ยังไม่ได้จด'}
                                 </p>
-                              ) : hasSaved ? (
-                                <p className="text-[11px] mt-1 text-center text-emerald-600">บันทึกแล้ว</p>
-                              ) : null}
-                            </div>
+                                {latest && (
+                                  <button type="button" disabled={saving} className="text-xs text-blue-800 underline"
+                                    onClick={() => {
+                                      setUsages(prev => prev.map(u => u.id === latest.id ? latest : u));
+                                      setDrafts(prev => ({ ...prev, [cell.key]: { value: draft.value, previous: draft.previous } }));
+                                    }}>
+                                    ค่าล่าสุด {meter ? `${latest.previousReading} → ${latest.currentReading}` : latest.utilityUnit} · รับทราบและแก้ไขต่อ
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </td>
                         );
                       })}
