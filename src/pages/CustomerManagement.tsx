@@ -15,7 +15,22 @@ interface Customer {
   carLicense: string;
   createdAt: string;
   updatedAt: string;
+  monthlyContracts?: { roomId: number; contractStatus: string }[];
+  dailyBookings?: { roomId: number; bookingStatus: string }[];
 }
+
+// Rooms the customer currently occupies: active/notice monthly contracts or stayed daily bookings.
+const currentRooms = (customer: Customer) =>
+  [
+    ...new Set([
+      ...(customer.monthlyContracts ?? [])
+        .filter((c) => c.contractStatus === 'ACTIVE' || c.contractStatus === 'NOTICE')
+        .map((c) => c.roomId),
+      ...(customer.dailyBookings ?? [])
+        .filter((b) => b.bookingStatus === 'STAYED')
+        .map((b) => b.roomId),
+    ]),
+  ].sort((a, b) => a - b);
 
 export const CustomerManagement: React.FC = () => {
   const { addToast } = useToast();
@@ -156,14 +171,19 @@ export const CustomerManagement: React.FC = () => {
     }
   };
 
-  const filteredCustomers = customers.filter((customer) => {
-    const searchLower = searchTerm.toLowerCase();
-    return (
-      customer.fullName.toLowerCase().includes(searchLower) ||
-      customer.citizenId.includes(searchLower) ||
-      customer.phone.includes(searchLower)
-    );
-  });
+  const filteredCustomers = customers
+    .map((customer) => ({ ...customer, rooms: currentRooms(customer) }))
+    .filter((customer) => {
+      const searchLower = searchTerm.toLowerCase();
+      return (
+        customer.fullName.toLowerCase().includes(searchLower) ||
+        customer.citizenId.includes(searchLower) ||
+        customer.phone.includes(searchLower) ||
+        customer.rooms.some((room) => String(room).includes(searchLower))
+      );
+    })
+    // Customers with a room first, by lowest room number; the rest keep API order.
+    .sort((a, b) => (a.rooms[0] ?? Infinity) - (b.rooms[0] ?? Infinity));
 
   return (
     <div className="space-y-6">
@@ -190,7 +210,7 @@ export const CustomerManagement: React.FC = () => {
       <div className="flex gap-4">
         <div className="flex-1">
           <Input
-            placeholder="ค้นหาจากชื่อ, เลขบัตรประชาชน, หรือเบอร์โทร..."
+            placeholder="ค้นหาจากห้อง, ชื่อ, เลขบัตรประชาชน, หรือเบอร์โทร..."
             value={searchTerm}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
           />
@@ -205,23 +225,27 @@ export const CustomerManagement: React.FC = () => {
             <table className="w-full">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">ชื่อลูกค้า</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">เลขบัตรประชาชน</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">เบอร์โทรศัพท์</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">ทะเบียนรถ</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">ที่อยู่</th>
-                  <th className="px-6 py-3 text-center text-sm font-semibold text-gray-700">การจัดการ</th>
+                  <th className="px-4 py-3 text-center text-sm font-semibold text-gray-700 whitespace-nowrap">ห้อง</th>
+                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">ชื่อลูกค้า</th>
+                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">เลขบัตรประชาชน</th>
+                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">เบอร์โทรศัพท์</th>
+                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">ทะเบียนรถ</th>
+                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">ที่อยู่</th>
+                  <th className="px-6 py-3 text-center text-sm font-semibold text-gray-700 whitespace-nowrap">การจัดการ</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {filteredCustomers.map((customer) => (
                   <tr key={customer.id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-6 py-4 text-sm font-medium text-gray-900">{customer.fullName}</td>
-                    <td className="px-6 py-4 text-sm text-gray-600">{customer.citizenId}</td>
-                    <td className="px-6 py-4 text-sm text-gray-600">{customer.phone}</td>
-                    <td className="px-6 py-4 text-sm text-gray-600">{customer.carLicense}</td>
-                    <td className="px-6 py-4 text-sm text-gray-600 truncate">{customer.address}</td>
-                    <td className="px-6 py-4 text-center">
+                    <td className="px-4 py-4 text-sm font-semibold text-gray-900 text-center whitespace-nowrap">
+                      {customer.rooms.length > 0 ? customer.rooms.join(', ') : <span className="text-gray-300">-</span>}
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium text-gray-900 whitespace-nowrap">{customer.fullName}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{customer.citizenId}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{customer.phone}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{customer.carLicense}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600 max-w-xs truncate" title={customer.address}>{customer.address}</td>
+                    <td className="px-6 py-4 text-center whitespace-nowrap">
                       <div className="flex items-center justify-center gap-2">
                         <button
                           onClick={() => handleEdit(customer)}
