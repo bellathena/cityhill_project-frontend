@@ -393,7 +393,7 @@ export const UtilityUsage: React.FC = () => {
                         const failed = dirty && !pending && draft.error;
                         const latest = draft.conflict;
                         const field = (name: 'value' | 'previous', label: string) => (
-                          <label className="flex items-center justify-between gap-2 text-xs text-gray-700">
+                          <label className="flex items-center justify-between gap-2 whitespace-nowrap text-xs text-gray-700">
                             {label}
                             <Input type="number" min="0" step="0.01" inputMode="decimal"
                               aria-label={`ห้อง ${c.roomId} ${ut.uType} ${label}`}
@@ -412,10 +412,10 @@ export const UtilityUsage: React.FC = () => {
                               <div className={`min-w-48 space-y-1.5 rounded-lg border p-2 ${colors.bg} ${colors.border}`}>
                                 {meter && (cell.locked ? (
                                   <p className="flex justify-between px-1 text-xs text-gray-600">
-                                    ครั้งก่อน <span className="tabular-nums">{draft.previous}</span>
+                                    มิเตอร์ก่อน <span className="tabular-nums">{draft.previous}</span>
                                   </p>
-                                ) : field('previous', 'เลขตั้งต้น'))}
-                                {field('value', meter ? 'ปัจจุบัน' : 'หน่วย')}
+                                ) : field('previous', 'มิเตอร์ก่อน'))}
+                                {field('value', meter ? 'มิเตอร์ปัจจุบัน' : 'หน่วย')}
                                 {units != null ? (
                                   <p className={`text-right text-xs font-medium tabular-nums ${colors.text}`}>
                                     {meter && `${units} หน่วย · `}{fmt(cell.cost)} บาท
@@ -423,7 +423,7 @@ export const UtilityUsage: React.FC = () => {
                                 ) : dirty && (
                                   <p className="text-xs text-red-700">
                                     {meter && draft.previous && draft.value && Number(draft.value) < Number(draft.previous)
-                                      ? 'เลขปัจจุบันต่ำกว่าเลขครั้งก่อน' : 'กรอกให้ครบ ทศนิยมไม่เกิน 2 ตำแหน่ง'}
+                                      ? 'มิเตอร์ปัจจุบันต่ำกว่ามิเตอร์ก่อน' : 'กรอกให้ครบ ทศนิยมไม่เกิน 2 ตำแหน่ง'}
                                   </p>
                                 )}
                                 <p className={`text-right text-xs ${failed ? 'text-red-700' : pending ? 'text-blue-700' : dirty ? 'text-amber-800' : existing ? 'text-emerald-700' : 'text-gray-600'}`}>
