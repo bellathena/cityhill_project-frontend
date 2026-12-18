@@ -148,7 +148,7 @@ const Billing: React.FC = () => {
     // Find electricity and water specifically, rest as otherItems
     let electricityUnits = 0, electricityAmount = 0;
     let waterUnits = 0, waterAmount = 0;
-    const otherItems: { name: string; amount: number }[] = [];
+    const otherItems: PrintInvoice['otherItems'] = [];
 
     roomUsages.forEach((u) => {
       const ut = utilities.find((t) => t.id === u.uTypeId);
@@ -162,7 +162,7 @@ const Billing: React.FC = () => {
         waterUnits += Number(u.utilityUnit);
         waterAmount += amount;
       } else {
-        otherItems.push({ name: `${ut.uType} (${Number(u.utilityUnit).toLocaleString('th-TH')} หน่วย)`, amount });
+        otherItems.push({ name: ut.uType, units: Number(u.utilityUnit), amount });
       }
     });
 
