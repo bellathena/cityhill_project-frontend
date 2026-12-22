@@ -45,7 +45,7 @@ function toThaiWords(n: number): string {
   return result;
 }
 
-function escapeText(value: string): string {
+export function escapeText(value: string): string {
   return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
@@ -190,13 +190,21 @@ const printStyles = `
   }
 `;
 
-function printPages(title: string, pages: string): boolean {
+export function printPages(title: string, pages: string, preview = false): boolean {
   const win = window.open('', '_blank', 'width=860,height=1100');
   if (!win) return false;
   win.document.write(`<!DOCTYPE html>
 <html lang="th"><head><meta charset="UTF-8"/><title>${escapeText(title)}</title><style>${printStyles}</style></head>
 <body>${pages}</body></html>`);
   win.document.close();
+  if (preview) {
+    const button = win.document.createElement('button');
+    button.textContent = 'พิมพ์ / บันทึก PDF';
+    button.style.cssText = 'display:block;margin:16px auto;padding:8px 20px;font:inherit;cursor:pointer';
+    button.onclick = () => win.print();
+    win.document.body.prepend(button);
+    return true;
+  }
   const sheets = Array.from(win.document.querySelectorAll<HTMLElement>('.page'));
   // Measure after layout and font loading so long invoices fit the printable A4 height.
   const pageHeight = sheets.length ? parseFloat(win.getComputedStyle(sheets[0]).minHeight) : 0;

@@ -74,6 +74,7 @@ export default function MainLayout() {
 
   const reportMenuItems: MenuItem[] = [
     { icon: Receipt, label: "ใบวางบิล", path: "/reports/statement" },
+    { icon: FileChartColumn, label: "รายรับ-รายจ่าย", path: "/reports/financial" },
   ];
 
   const handleNavClick = () => {

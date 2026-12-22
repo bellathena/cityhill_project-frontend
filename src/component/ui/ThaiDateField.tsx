@@ -2,6 +2,7 @@ import React, { useRef } from 'react';
 import { Calendar } from 'lucide-react';
 
 interface ThaiDateFieldProps {
+  label?: string;
   value: string; // ISO format YYYY-MM-DD
   onChange: (value: string) => void;
   className?: string;
@@ -19,6 +20,7 @@ const toThaiDisplay = (iso: string): string => {
 };
 
 export const ThaiDateField: React.FC<ThaiDateFieldProps> = ({
+  label,
   value,
   onChange,
   className = '',
@@ -42,6 +44,10 @@ export const ThaiDateField: React.FC<ThaiDateFieldProps> = ({
     <div className={`relative ${className}`}>
       <input
         type="text"
+        aria-label={label}
+        onKeyDown={e => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPicker(); }
+        }}
         readOnly
         value={display}
         placeholder={placeholder}
@@ -51,6 +57,7 @@ export const ThaiDateField: React.FC<ThaiDateFieldProps> = ({
       />
       <button
         type="button"
+        aria-label={label ? 'เลือก' + label : 'เลือกวันที่'}
         onClick={openPicker}
         className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-gray-400 hover:text-blue-600"
         tabIndex={-1}
@@ -60,6 +67,8 @@ export const ThaiDateField: React.FC<ThaiDateFieldProps> = ({
       <input
         ref={dateInputRef}
         type="date"
+        aria-label={label}
+        tabIndex={label ? -1 : undefined}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="sr-only"
