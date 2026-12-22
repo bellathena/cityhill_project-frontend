@@ -106,11 +106,14 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
     return contracts.find((c) => c.id === inv.monthlyContractId);
   };
 
-  const filteredMonthInvoices = monthInvoices.filter((inv) => {
-    if (selectedFloor === 'all') return true;
-    const floor = getContractFloor(getInvoiceContract(inv));
-    return floor === Number(selectedFloor);
-  });
+  const invoiceRoom = (inv: ApiInvoice) => getInvoiceContract(inv)?.roomId ?? Infinity;
+  const filteredMonthInvoices = monthInvoices
+    .filter((inv) => {
+      if (selectedFloor === 'all') return true;
+      const floor = getContractFloor(getInvoiceContract(inv));
+      return floor === Number(selectedFloor);
+    })
+    .sort((a, b) => invoiceRoom(a) - invoiceRoom(b));
 
   const pendingCount = filteredMonthInvoices.filter((i) => i.paymentStatus === 'PENDING').length;
   const paidCount = filteredMonthInvoices.filter((i) => i.paymentStatus === 'PAID').length;
