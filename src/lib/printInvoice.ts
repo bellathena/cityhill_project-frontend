@@ -1,3 +1,5 @@
+import type { teacherStatement } from './teacherStatement';
+
 export const THAI_MONTHS = [
   'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
   'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม',
@@ -47,7 +49,7 @@ function escapeText(value: string): string {
   return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }
 
-function fmtNum(n: number): string {
+export function fmtNum(n: number): string {
   return n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
@@ -164,7 +166,25 @@ const printStyles = `
   .sig-line{display:inline-block;border-bottom:1px solid #000;min-width:180px}
   .notes{margin-top:auto;font-size:15px;line-height:1.65;border-top:1px solid #888;padding-top:10px;break-inside:avoid}
   .notes ol{padding-left:1.6em}
+  .statement{width:180mm;margin:auto;font:16px/1.5 'TH Sarabun New','Angsana New',Sarabun,serif}
+  .statement h1{text-align:center;font-size:20px}
+  .statement header{line-height:2;margin:2mm 0 5mm;break-inside:avoid;break-after:avoid}
+  .statement-info{display:grid;grid-template-columns:54% 46%;overflow-wrap:anywhere}
+  /* Draw each grid line once without relying on collapsed borders in print. */
+  .statement table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;text-align:center;font-variant-numeric:tabular-nums}
+  .statement th,.statement td{border-right:1px solid #000;border-bottom:1px solid #000;padding:5px 8px;overflow-wrap:anywhere}
+  .statement tr>:first-child{border-left:1px solid #000}
+  .statement thead th{border-top:1px solid #000}
+  .statement thead{display:table-header-group}
+  .statement tr,.statement tbody:last-child{break-inside:avoid}
+  .statement td:nth-child(2){text-align:left;word-spacing:1em}
+  .statement td:last-child{text-align:right}
+  .statement .net-total{font-weight:bold}
+  .statement .signatures{display:flex;justify-content:center;gap:25mm;padding-top:13mm;line-height:2;text-align:center;break-before:avoid;break-inside:avoid}
+  @page statement{size:A4 portrait;margin:0}
   @media print{
+    /* Keep the margins inside each sheet so the browser has no space for its URL and title. */
+    .statement{page:statement;padding:15mm 0;box-decoration-break:clone}
     .page{margin:0 auto;break-inside:avoid}
     .page + .page{break-before:page}
   }
@@ -179,7 +199,7 @@ function printPages(title: string, pages: string): boolean {
   win.document.close();
   const sheets = Array.from(win.document.querySelectorAll<HTMLElement>('.page'));
   // Measure after layout and font loading so long invoices fit the printable A4 height.
-  const pageHeight = parseFloat(win.getComputedStyle(sheets[0]).minHeight);
+  const pageHeight = sheets.length ? parseFloat(win.getComputedStyle(sheets[0]).minHeight) : 0;
   win.document.fonts.ready.then(() => {
     if (win.closed) return;
     const heights = sheets.map(sheet => sheet.getBoundingClientRect().height);
@@ -259,4 +279,46 @@ export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolea
   </div>
 </div>`;
   return printPages(`ใบเสร็จรับเงิน ${number}`, page(false) + page(true));
+}
+
+export function printStatement(number: string, date: string, period: string,
+  { rows, total }: Pick<ReturnType<typeof teacherStatement>, 'rows' | 'total'>): boolean {
+  const issued = new Date(date).toLocaleDateString('th-TH', {
+    timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric',
+  });
+  const items = rows.map((row, i) => `<tr><td>${i + 1}</td><td>${escapeText(row.name)}</td>
+    <td>${row.room}</td><td>${fmtNum(row.balance / 100)}</td></tr>`);
+  const last = items.pop();
+  return printPages(`ใบวางบิล ${number}`, `
+    <main class="statement">
+      <h1>ใบวางบิล</h1>
+      <header>
+        <div class="statement-info">
+          <div><strong>ซิตี้ฮิลล์อพาร์ทเมนท์</strong><br/>
+            (นายชัยวัฒน์ เลาหวิริยานนท์)<br/>
+            เลขที่ 300 ถ.ประชายินดี ต.หาดใหญ่ อ.หาดใหญ่<br/>
+            จ.สงขลา 90110 โทร 063-0827638</div>
+          <div><strong>เลขที่ ${escapeText(number)}<br/>วันที่: ${issued}</strong><br/>
+            <strong>สำหรับ:</strong>ค่าเช่าห้องพักเดือน ${escapeText(period)}</div>
+        </div>
+        <div><strong>ชื่อลูกค้า : มหาวิทยาลัยสงขลานครินทร์</strong></div>
+        <div><strong>ที่อยู่ :</strong> 15 ถนนกาญจนวนิชย์ ตำบลคอหงส์ อำเภอหาดใหญ่ จังหวัดสงขลา 90110</div>
+      </header>
+      <table>
+        <colgroup><col style="width:16%"/><col/><col style="width:18%"/><col style="width:22%"/></colgroup>
+        <thead><tr><th>ลำดับ</th><th>ชื่อ - สกุล</th><th>ห้อง</th><th>จำนวนเงิน</th></tr></thead>
+        <tbody>${items.join('')}</tbody>
+        <tbody>
+          ${last ?? ''}
+          <tr class="net-total">
+            <td></td><td>${amountWords(total / 100)}</td>
+            <th scope="row">รวมสุทธิ</th><td>${fmtNum(total / 100)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="signatures">
+        <span>ผู้วางบิล........................<br/>.......... / .......... / ..........</span>
+        <span>ผู้รับบิล........................<br/>.......... / .......... / ..........</span>
+      </div>
+    </main>`);
 }

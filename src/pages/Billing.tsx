@@ -5,6 +5,8 @@ import { Button } from '../component/ui/button';
 import { Select } from '../component/ui/select';
 import { ThaiDateField } from '../component/ui/ThaiDateField';
 import { ConfirmDialog } from '../component/dialog';
+import { TeacherStatement } from '../component/TeacherStatement';
+import type { CustomerType } from '../types';
 import { BillingInvoiceTable } from '../component/BillingInvoiceTable';
 import api from '../lib/axios';
 import { useToast } from '../context/ToastContext';
@@ -14,7 +16,7 @@ interface UtilityType { id: number; uType: string; ratePerUnit: number; }
 interface UsageRecord { monthlyContractId: number | null; id: number; roomId: number; recordDate: string; utilityUnit: number; uTypeId: number; month: number; year: number; }
 interface Contract {
   id: number; roomId: number; customerId: number; monthlyRentRate: number; contractStatus: string;
-  customer?: { fullName: string; phone: string };
+  customer?: { fullName: string; phone: string; customerType?: CustomerType };
   room?: { roomNumber: number; floor?: number };
 }
 interface ApiInvoice {
@@ -23,7 +25,7 @@ interface ApiInvoice {
   payments?: { id: number; amountPaid: number; paymentMethod: string; paymentDate: string }[];
 }
 
-const Billing: React.FC = () => {
+const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
   const { addToast } = useToast();
   const navigate = useNavigate();
   const now = new Date();
@@ -39,6 +41,7 @@ const Billing: React.FC = () => {
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [utilities, setUtilities] = useState<UtilityType[]>([]);
   const [usages, setUsages] = useState<UsageRecord[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState<{ open: boolean; id: number | null }>({ open: false, id: null });
   const [editingInvoiceDate, setEditingInvoiceDate] = useState<{ id: number; value: string } | null>(null);
@@ -54,17 +57,19 @@ const Billing: React.FC = () => {
   const fetchAll = async () => {
     try {
       setLoading(true);
+      setLoadFailed(false);
       const [invRes, contRes, utilRes, usageRes] = await Promise.all([
         api.get('/invoices'),
         api.get('/monthly-contracts'),
-        api.get('/utilities'),
-        api.get('/utility-usages'),
+        statementOnly ? null : api.get('/utilities'),
+        statementOnly ? null : api.get('/utility-usages'),
       ]);
       setInvoices(invRes.data || []);
       setContracts(contRes.data || []);
-      setUtilities(utilRes.data || []);
-      setUsages(usageRes.data || []);
+      setUtilities(utilRes?.data || []);
+      setUsages(usageRes?.data || []);
     } catch {
+      setLoadFailed(true);
       addToast('ไม่สามารถโหลดข้อมูลได้', 'error');
     } finally {
       setLoading(false);
@@ -274,6 +279,67 @@ const Billing: React.FC = () => {
     return <span className={`px-2 py-1 rounded-full text-xs font-semibold ${map[s] || 'bg-gray-100 text-gray-700'}`}>{labels[s] || s}</span>;
   };
 
+  const filters = (
+    <div className="bg-white rounded-lg shadow p-4 flex flex-wrap items-end gap-4">
+      <div className="min-w-[160px]">
+        <label htmlFor="billingMonth" className="block text-sm font-medium text-gray-700 mb-1">เดือน</label>
+        <Select id="billingMonth" value={selectedMonth} onChange={(e) => setSelectedMonth(Number(e.target.value))}>
+          {THAI_MONTHS.map((m, i) => (<option key={i} value={i}>{m}</option>))}
+        </Select>
+      </div>
+      <div className="min-w-[160px]">
+        <label htmlFor="billingYear" className="block text-sm font-medium text-gray-700 mb-1">ปี (ค.ศ.)</label>
+        <Select id="billingYear" value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))}>
+          {buddhistYears.map((y) => (<option key={y} value={y}>{y + 543} ({y})</option>))}
+        </Select>
+      </div>
+      {!statementOnly && (
+        <div className="min-w-[180px]">
+          <label className="block text-sm font-medium text-gray-700 mb-1">วันที่ออกบิล</label>
+          <ThaiDateField
+            value={selectedInvoiceDate}
+            onChange={(value) => setSelectedInvoiceDate(value)}
+          />
+        </div>
+      )}
+      <div className="min-w-[160px]">
+        <label htmlFor="billingFloor" className="block text-sm font-medium text-gray-700 mb-1">ชั้น</label>
+        <Select id="billingFloor" value={selectedFloor} onChange={(e) => setSelectedFloor(e.target.value)}>
+          <option value="all">ทุกชั้น</option>
+          {floorOptions.map((floor) => (
+            <option key={floor} value={String(floor)}>ชั้น {floor}</option>
+          ))}
+        </Select>
+      </div>
+    </div>
+  );
+
+  if (statementOnly) {
+    const statement = (
+      <TeacherStatement
+        key={`${selectedYear}-${selectedMonth}`}
+        invoices={filteredMonthInvoices}
+        period={`${THAI_MONTHS[selectedMonth]} ${selectedYear + 543}`}
+        floor={selectedFloor === 'all' ? 'ทุกชั้น' : 'ชั้น ' + selectedFloor}
+        defaultNumber={`${String(selectedYear + 543).slice(-2)}${String(selectedMonth + 1).padStart(2, '0')}01`}
+      />
+    );
+
+    return (
+      <div className="space-y-6">
+        <h1 className="text-2xl font-bold text-gray-800">ใบวางบิลหอพักอาจารย์</h1>
+        {filters}
+        <section className="rounded-lg bg-white p-5 shadow">
+          {loading ? <p role="status">กำลังโหลดใบแจ้งหนี้…</p> : loadFailed ? (
+            <div role="alert" className="flex items-center gap-3">
+              โหลดใบแจ้งหนี้ไม่สำเร็จ <Button onClick={fetchAll}>ลองอีกครั้ง</Button>
+            </div>
+          ) : statement}
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="rounded-2xl bg-gradient-to-r from-sky-50 via-white to-emerald-50 border border-sky-100 p-5">
@@ -300,37 +366,7 @@ const Billing: React.FC = () => {
         </div>
       </div>
 
-      {/* Month/Year Selector */}
-      <div className="bg-white rounded-lg shadow p-4 flex flex-wrap items-end gap-4">
-        <div className="min-w-[160px]">
-          <label className="block text-sm font-medium text-gray-700 mb-1">เดือน</label>
-          <Select value={selectedMonth} onChange={(e) => setSelectedMonth(Number(e.target.value))}>
-            {THAI_MONTHS.map((m, i) => (<option key={i} value={i}>{m}</option>))}
-          </Select>
-        </div>
-        <div className="min-w-[160px]">
-          <label className="block text-sm font-medium text-gray-700 mb-1">ปี (ค.ศ.)</label>
-          <Select value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))}>
-            {buddhistYears.map((y) => (<option key={y} value={y}>{y + 543} ({y})</option>))}
-          </Select>
-        </div>
-        <div className="min-w-[180px]">
-          <label className="block text-sm font-medium text-gray-700 mb-1">วันที่ออกบิล</label>
-          <ThaiDateField
-            value={selectedInvoiceDate}
-            onChange={(value) => setSelectedInvoiceDate(value)}
-          />
-        </div>
-        <div className="min-w-[160px]">
-          <label className="block text-sm font-medium text-gray-700 mb-1">ชั้น</label>
-          <Select value={selectedFloor} onChange={(e) => setSelectedFloor(e.target.value)}>
-            <option value="all">ทุกชั้น</option>
-            {floorOptions.map((floor) => (
-              <option key={floor} value={String(floor)}>ชั้น {floor}</option>
-            ))}
-          </Select>
-        </div>
-      </div>
+      {filters}
 
       {/* Summary */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

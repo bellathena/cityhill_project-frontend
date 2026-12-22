@@ -44,7 +44,10 @@ export interface RoomData {
   updatedAt: string;
 }
 
+export type CustomerType = 'GENERAL' | 'TEACHER';
+
 export interface Customer {
+  customerType: CustomerType;
   id: number;
   fullName: string;
   citizenId: string;

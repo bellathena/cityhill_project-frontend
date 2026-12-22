@@ -1,20 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Users } from 'lucide-react';
 import { Button } from '../component/ui/button';
+import { Select } from '../component/ui/select';
+import type { Customer as CustomerData, CustomerType } from '../types';
 import { Input } from '../component/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, ConfirmDialog } from '../component/dialog';
 import api from '../lib/axios';
 import { useToast } from '../context/ToastContext';
 
-interface Customer {
-  id: number;
-  fullName: string;
-  citizenId: string;
-  address: string;
-  phone: string;
-  carLicense: string;
-  createdAt: string;
-  updatedAt: string;
+const typeLabels: Record<CustomerType, string> = { GENERAL: 'ทั่วไป', TEACHER: 'อาจารย์' };
+const emptyCustomer = {
+  fullName: '', citizenId: '', address: '', phone: '', carLicense: '', customerType: 'GENERAL' as CustomerType,
+};
+
+interface Customer extends CustomerData {
   monthlyContracts?: { roomId: number; contractStatus: string }[];
   dailyBookings?: { roomId: number; bookingStatus: string }[];
 }
@@ -44,13 +43,7 @@ export const CustomerManagement: React.FC = () => {
     isOpen: boolean;
     customerId: number | null;
   }>({ isOpen: false, customerId: null });
-  const [formData, setFormData] = useState({
-    fullName: '',
-    citizenId: '',
-    address: '',
-    phone: '',
-    carLicense: '',
-  });
+  const [formData, setFormData] = useState(emptyCustomer);
   const [formErrors, setFormErrors] = useState<{
     fullName?: string;
     citizenId?: string;
@@ -77,13 +70,7 @@ export const CustomerManagement: React.FC = () => {
   const handleAdd = () => {
     setIsAddMode(true);
     setFormErrors({});
-    setFormData({
-      fullName: '',
-      citizenId: '',
-      address: '',
-      phone: '',
-      carLicense: '',
-    });
+    setFormData(emptyCustomer);
     setIsDialogOpen(true);
   };
 
@@ -93,10 +80,11 @@ export const CustomerManagement: React.FC = () => {
     setFormErrors({});
     setFormData({
       fullName: customer.fullName,
+      customerType: customer.customerType,
       citizenId: customer.citizenId,
-      address: customer.address,
+      address: customer.address ?? '',
       phone: customer.phone,
-      carLicense: customer.carLicense,
+      carLicense: customer.carLicense ?? '',
     });
     setIsDialogOpen(true);
   };
@@ -176,6 +164,7 @@ export const CustomerManagement: React.FC = () => {
     .filter((customer) => {
       const searchLower = searchTerm.toLowerCase();
       return (
+        typeLabels[customer.customerType]?.includes(searchLower) ||
         customer.fullName.toLowerCase().includes(searchLower) ||
         customer.citizenId.includes(searchLower) ||
         customer.phone.includes(searchLower) ||
@@ -210,7 +199,7 @@ export const CustomerManagement: React.FC = () => {
       <div className="flex gap-4">
         <div className="flex-1">
           <Input
-            placeholder="ค้นหาจากห้อง, ชื่อ, เลขบัตรประชาชน, หรือเบอร์โทร..."
+            placeholder="ค้นหาห้อง ชื่อ ประเภทลูกค้า เลขบัตรประชาชน หรือเบอร์โทร"
             value={searchTerm}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
           />
@@ -240,7 +229,12 @@ export const CustomerManagement: React.FC = () => {
                     <td className="px-4 py-4 text-sm font-semibold text-gray-900 text-center whitespace-nowrap">
                       {customer.rooms.length > 0 ? customer.rooms.join(', ') : <span className="text-gray-300">-</span>}
                     </td>
-                    <td className="px-6 py-4 text-sm font-medium text-gray-900 whitespace-nowrap">{customer.fullName}</td>
+                    <td className="px-6 py-4 text-sm font-medium text-gray-900 whitespace-nowrap">
+                      {customer.fullName}
+                      {customer.customerType === 'TEACHER' && (
+                        <span className="ml-2 rounded-full bg-indigo-50 px-2 py-1 text-xs text-indigo-800">อาจารย์</span>
+                      )}
+                    </td>
                     <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{customer.citizenId}</td>
                     <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{customer.phone}</td>
                     <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{customer.carLicense}</td>
@@ -277,7 +271,7 @@ export const CustomerManagement: React.FC = () => {
 
       {/* Add/Edit Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {isAddMode ? 'เพิ่มลูกค้า' : 'แก้ไขลูกค้า'}
@@ -285,6 +279,15 @@ export const CustomerManagement: React.FC = () => {
           </DialogHeader>
 
           <div className="space-y-4 py-4">
+            <div>
+              <label htmlFor="customer-type" className="text-sm font-medium">ประเภทลูกค้า</label>
+              <Select id="customer-type" value={formData.customerType}
+                onChange={e => setFormData({ ...formData, customerType: e.target.value as CustomerType })}>
+                {Object.entries(typeLabels).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </Select>
+            </div>
             <div>
               <label className="text-sm font-medium">ชื่อลูกค้า *</label>
               <Input

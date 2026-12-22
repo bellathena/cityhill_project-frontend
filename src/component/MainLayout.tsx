@@ -15,7 +15,7 @@ import {
   Droplets,
   ChevronDown,
   Database,
-  UserCog,
+  FileChartColumn,
   DoorOpen,
 } from "lucide-react";
 
@@ -30,6 +30,11 @@ export default function MainLayout() {
   const [isMobile, setIsMobile] = useState(false);
   const [dataGroupOpen, setDataGroupOpen] = useState(false);
   const location = useLocation();
+  const [reportsOpen, setReportsOpen] = useState(location.pathname.startsWith('/reports/'));
+
+  useEffect(() => {
+    if (location.pathname.startsWith('/reports/')) setReportsOpen(true);
+  }, [location.pathname]);
 
   const storedUser = (() => {
     try { const u = localStorage.getItem('currentUser'); return u ? JSON.parse(u) : null; } catch { return null; }
@@ -67,15 +72,8 @@ export default function MainLayout() {
     { icon: Droplets, label: "ค่าสาธารณูปโภค", path: "/utility-management" },
   ];
 
-  const menuItems: MenuItem[] = [
-    { icon: BarChart3, label: "หน้าหลัก", path: "/" },
-    { icon: Clock, label: "จัดการเช่ารายวัน", path: "/daily-rental" },
-    { icon: FileText, label: "จัดการสัญญา", path: "/contracts" },
-    { icon: ClipboardList, label: "จัดการการใช้สาธารณูปโภค", path: "/utility-usage" },
-    { icon: Receipt, label: "ออกบิล", path: "/billing" },
-    { icon: DoorOpen, label: "จัดการการย้ายออก", path: "/move-out-settlements" },
-    // { icon: UserCog, label: "จัดการผู้ใช้งาน", path: "/users" },
-    ...dataMenuItems,
+  const reportMenuItems: MenuItem[] = [
+    { icon: Receipt, label: "ใบวางบิล", path: "/reports/statement" },
   ];
 
   const handleNavClick = () => {
@@ -83,6 +81,65 @@ export default function MainLayout() {
       setSidebarOpen(false);
     }
   };
+
+  const renderGroup = (
+    label: string, GroupIcon: MenuItem["icon"], items: MenuItem[],
+    open: boolean, setOpen: (value: boolean) => void,
+  ) => (
+    <div>
+      <button
+        aria-expanded={open && sidebarOpen}
+        aria-label={label}
+        onClick={() => {
+          setOpen(!sidebarOpen || !open);
+          setSidebarOpen(true);
+        }}
+        title={!sidebarOpen ? label : ""}
+        className={`w-full flex items-center transition-all duration-200 rounded-xl ${
+          sidebarOpen || isMobile ? "px-4 py-3 gap-3" : "justify-center py-3"
+        } ${
+          items.some((i) => i.path === location.pathname)
+            ? "bg-blue-700/60 text-white"
+            : "hover:bg-blue-700/50 text-blue-100 hover:text-white"
+        }`}
+      >
+        <GroupIcon size={20} className="w-5 h-5 shrink-0" />
+        <span className={`${!sidebarOpen && !isMobile ? "hidden" : "flex-1 text-left"} font-medium whitespace-nowrap`}>
+          {label}
+        </span>
+        {(sidebarOpen || isMobile) && (
+          <ChevronDown
+            size={16}
+            className={`transition-transform duration-200 ${open ? "rotate-180" : ""}`}
+          />
+        )}
+      </button>
+
+      {/* Dropdown items */}
+      {(open && (sidebarOpen || isMobile)) && (
+        <div className="mt-1 ml-3 pl-3 border-l border-blue-700/50 space-y-1">
+          {items.map((item) => {
+            const Icon = item.icon;
+            const isActive = location.pathname === item.path;
+            return (
+              <Link
+                key={item.path}
+                to={item.path}
+                aria-current={isActive ? "page" : undefined}
+                onClick={handleNavClick}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 group ${
+                  isActive ? "bg-white text-blue-900 shadow-lg" : "hover:bg-blue-700/50 text-blue-100 hover:text-white"
+                }`}
+              >
+                <Icon size={16} className={`w-4 h-4 shrink-0 ${isActive ? "scale-110" : "group-hover:scale-110"} transition-transform`} />
+                <span className="font-medium whitespace-nowrap text-sm">{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="flex h-screen bg-gray-50">
@@ -153,54 +210,7 @@ export default function MainLayout() {
             );
           })}
 
-          {/* Collapsible: จัดการข้อมูล */}
-          <div>
-            <button
-              onClick={() => (sidebarOpen || isMobile) && setDataGroupOpen((o) => !o)}
-              title={!sidebarOpen ? "จัดการข้อมูล" : ""}
-              className={`w-full flex items-center transition-all duration-200 rounded-xl ${
-                sidebarOpen || isMobile ? "px-4 py-3 gap-3" : "justify-center py-3"
-              } ${
-                dataMenuItems.some((i) => i.path === location.pathname)
-                  ? "bg-blue-700/60 text-white"
-                  : "hover:bg-blue-700/50 text-blue-100 hover:text-white"
-              }`}
-            >
-              <Database size={20} className="w-5 h-5 shrink-0" />
-              <span className={`${!sidebarOpen && !isMobile ? "hidden" : "flex-1 text-left"} font-medium whitespace-nowrap`}>
-                จัดการข้อมูล
-              </span>
-              {(sidebarOpen || isMobile) && (
-                <ChevronDown
-                  size={16}
-                  className={`transition-transform duration-200 ${dataGroupOpen ? "rotate-180" : ""}`}
-                />
-              )}
-            </button>
-
-            {/* Dropdown items */}
-            {(dataGroupOpen && (sidebarOpen || isMobile)) && (
-              <div className="mt-1 ml-3 pl-3 border-l border-blue-700/50 space-y-1">
-                {dataMenuItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = location.pathname === item.path;
-                  return (
-                    <Link
-                      key={item.path}
-                      to={item.path}
-                      onClick={handleNavClick}
-                      className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 group ${
-                        isActive ? "bg-white text-blue-900 shadow-lg" : "hover:bg-blue-700/50 text-blue-100 hover:text-white"
-                      }`}
-                    >
-                      <Icon size={16} className={`w-4 h-4 shrink-0 ${isActive ? "scale-110" : "group-hover:scale-110"} transition-transform`} />
-                      <span className="font-medium whitespace-nowrap text-sm">{item.label}</span>
-                    </Link>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+          {renderGroup("จัดการข้อมูล", Database, dataMenuItems, dataGroupOpen, setDataGroupOpen)}
 
           {/* Remaining items */}
           {[{ icon: Clock, label: "จัดการเช่ารายวัน", path: "/daily-rental" },
@@ -229,6 +239,7 @@ export default function MainLayout() {
               </Link>
             );
           })}
+          {renderGroup("รายงาน", FileChartColumn, reportMenuItems, reportsOpen, setReportsOpen)}
         </nav>
 
         <footer className="border-t border-blue-700/50 py-4 text-xs text-blue-200">

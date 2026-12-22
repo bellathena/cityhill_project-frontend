@@ -66,6 +66,10 @@ export const router = createBrowserRouter([
         element: <UtilityUsage />,
       },
       {
+        path: 'reports/statement',
+        element: <Billing key="statement" statementOnly />,
+      },
+      {
         path: 'billing',
         element: <Billing />,
       },
