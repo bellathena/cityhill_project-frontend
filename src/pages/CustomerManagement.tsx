@@ -209,23 +209,23 @@ export const CustomerManagement: React.FC = () => {
       {isLoading ? (
         <div className="text-center py-12 text-gray-500">กำลังโหลดข้อมูลลูกค้า...</div>
       ) : filteredCustomers.length > 0 ? (
-        <div className="bg-white rounded-lg shadow overflow-hidden">
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="bg-gray-50 border-b border-gray-200">
-                <tr>
-                  <th className="px-4 py-3 text-center text-sm font-semibold text-gray-700 whitespace-nowrap">ห้อง</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">ชื่อลูกค้า</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">เลขบัตรประชาชน</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">เบอร์โทรศัพท์</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">ทะเบียนรถ</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700 whitespace-nowrap">ที่อยู่</th>
-                  <th className="px-6 py-3 text-center text-sm font-semibold text-gray-700 whitespace-nowrap">การจัดการ</th>
+              <thead>
+              <tr className="text-left border-b border-slate-50 bg-slate-50/20">
+                  <th className="px-4 py-4 text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">ห้อง</th>
+                  <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">ชื่อลูกค้า</th>
+                  <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">เลขบัตรประชาชน</th>
+                  <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">เบอร์โทรศัพท์</th>
+                  <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">ทะเบียนรถ</th>
+                  <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">ที่อยู่</th>
+                  <th className="px-6 py-4 text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">การจัดการ</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-200">
+              <tbody className="divide-y divide-slate-50">
                 {filteredCustomers.map((customer) => (
-                  <tr key={customer.id} className="hover:bg-gray-50 transition-colors">
+                  <tr key={customer.id} className="hover:bg-slate-50 transition-colors">
                     <td className="px-4 py-4 text-sm font-semibold text-gray-900 text-center whitespace-nowrap">
                       {customer.rooms.length > 0 ? customer.rooms.join(', ') : <span className="text-gray-300">-</span>}
                     </td>
@@ -243,17 +243,17 @@ export const CustomerManagement: React.FC = () => {
                       <div className="flex items-center justify-center gap-2">
                         <button
                           onClick={() => handleEdit(customer)}
-                          className="p-2 hover:bg-blue-100 rounded-lg transition-colors text-blue-600"
+                          className="px-3 py-1.5 flex items-center gap-1.5 text-sm hover:bg-blue-100 rounded-lg transition-colors text-blue-600"
                           title="แก้ไข"
                         >
-                          <Edit2 size={18} />
+                          <Edit2 size={16} /> แก้ไข
                         </button>
                         <button
                           onClick={() => handleDelete(customer.id)}
-                          className="p-2 hover:bg-red-100 rounded-lg transition-colors text-red-600"
+                          className="px-3 py-1.5 flex items-center gap-1.5 text-sm hover:bg-red-100 rounded-lg transition-colors text-red-600"
                           title="ลบ"
                         >
-                          <Trash2 size={18} />
+                          <Trash2 size={16} /> ลบ
                         </button>
                       </div>
                     </td>

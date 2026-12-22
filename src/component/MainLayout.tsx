@@ -275,10 +275,16 @@ export default function MainLayout() {
             <div className="flex items-center gap-3">
               {/* User Avatar & Info */}
               <div className="flex items-center gap-3 px-4 py-2 bg-gray-50 rounded-xl">
-           
-                
+                <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-semibold">
+                  {currentUser.name.charAt(0)}
+                </div>
+                <div className="hidden sm:block leading-tight">
+                  <p className="text-sm font-semibold text-gray-800">{currentUser.name}</p>
+                  <p className="text-xs text-gray-500">
+                    {currentUser.role === "ADMIN" ? "ผู้ดูแล" : "พนักงาน"}
+                  </p>
+                </div>
               </div>
-
 
             </div>
           </div>

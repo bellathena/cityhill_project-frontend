@@ -105,9 +105,10 @@ export const ContractManagement: React.FC = () => {
     return customers.find((c) => c.id === customerId);
   };
 
-  const activeCount = monthlyContracts.filter(
-    (c) => c.contractStatus === "ACTIVE",
-  ).length;
+  // NOTICE tenants still occupy the room, so they count as active.
+  const isActive = (c: MonthlyContract) =>
+    c.contractStatus === "ACTIVE" || c.contractStatus === "NOTICE";
+  const activeCount = monthlyContracts.filter(isActive).length;
 
   const search = searchTerm.trim().toLowerCase();
   const visibleContracts = monthlyContracts
@@ -121,9 +122,10 @@ export const ContractManagement: React.FC = () => {
       );
     })
     .sort((a, b) => a.roomId - b.roomId);
-  const activeContracts = visibleContracts.filter(
-    (c) => c.contractStatus === "ACTIVE",
+  const pendingContracts = visibleContracts.filter(
+    (c) => c.contractStatus === "PENDING",
   );
+  const activeContracts = visibleContracts.filter(isActive);
   const closedContracts = visibleContracts.filter(
     (c) => c.contractStatus === "CLOSED",
   );
@@ -213,7 +215,7 @@ export const ContractManagement: React.FC = () => {
   };
 
   if (loading) {
-    return <div className="p-6 text-center">Loading...</div>;
+    return <div className="p-6 text-center">กำลังโหลด...</div>;
   }
 
   return (
@@ -227,7 +229,7 @@ export const ContractManagement: React.FC = () => {
             </div>
             <div>
               <h1 className="text-2xl font-bold text-gray-800">จัดการสัญญาเช่า</h1>
-              <p className="text-sm text-gray-500">ตรวจสอบและอนุมัติสัญญาเช่าหอพัก City Hill</p>
+              <p className="text-sm text-gray-500">ดูและจัดการสัญญาเช่ารายเดือน</p>
             </div>
           </div>
 
@@ -270,11 +272,25 @@ export const ContractManagement: React.FC = () => {
         onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
       />
 
+      {/* Pending Contracts: only shown when there are any */}
+      {pendingContracts.length > 0 && (
+        <ContractTable
+          contracts={pendingContracts}
+          title="สัญญารอดำเนินการ"
+          emptyMessage=""
+          accentColorClass="bg-amber-400"
+          getRoom={getRoom}
+          getCustomer={getCustomer}
+          formatDate={formatDate}
+          onViewDetail={(contractId) => navigate(`/contracts/${contractId}`)}
+        />
+      )}
+
       {/* Active Contracts */}
       <ContractTable
         contracts={activeContracts}
-        title="สัญญาปัจจุบัน (Active)"
-        emptyMessage={search ? "ไม่พบสัญญาที่ค้นหา" : "ไม่มีสัญญาที่รอดำเนินการในขณะนี้"}
+        title="สัญญาที่ใช้งานอยู่"
+        emptyMessage={search ? "ไม่พบสัญญาที่ค้นหา" : "ไม่มีสัญญาที่ใช้งานอยู่ในขณะนี้"}
         accentColorClass="bg-emerald-400"
         getRoom={getRoom}
         getCustomer={getCustomer}
@@ -285,8 +301,8 @@ export const ContractManagement: React.FC = () => {
       {/* Closed Contracts */}
       <ContractTable
         contracts={closedContracts}
-        title="สัญญาที่หมดไปแล้ว (Closed)"
-        emptyMessage={search ? "ไม่พบสัญญาที่ค้นหา" : "ไม่มีสัญญาที่หมดไปแล้วในขณะนี้"}
+        title="สัญญาที่สิ้นสุดแล้ว"
+        emptyMessage={search ? "ไม่พบสัญญาที่ค้นหา" : "ไม่มีสัญญาที่สิ้นสุดแล้ว"}
         accentColorClass="bg-red-400"
         getRoom={getRoom}
         getCustomer={getCustomer}

@@ -249,15 +249,15 @@ export const RoomTypes: React.FC = () => {
                 <div className="flex gap-2">
                   <button
                     onClick={() => handleEdit(type)}
-                    className="p-2 hover:bg-sky-50 rounded-lg border border-transparent hover:border-sky-100"
+                    className="px-3 py-1.5 flex items-center gap-1.5 text-sm text-sky-700 hover:bg-sky-50 rounded-lg border border-transparent hover:border-sky-100"
                   >
-                    <Edit2 size={16} className="text-sky-700" />
+                    <Edit2 size={16} /> แก้ไข
                   </button>
                   <button
                     onClick={() => handleDelete(type.id)}
-                    className="p-2 hover:bg-red-50 rounded-lg border border-transparent hover:border-red-100"
+                    className="px-3 py-1.5 flex items-center gap-1.5 text-sm text-red-600 hover:bg-red-50 rounded-lg border border-transparent hover:border-red-100"
                   >
-                    <Trash2 size={16} className="text-red-600" />
+                    <Trash2 size={16} /> ลบ
                   </button>
                 </div>
               </div>

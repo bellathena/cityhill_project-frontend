@@ -170,7 +170,7 @@ export const CreateContractDialog: React.FC<CreateContractDialogProps> = ({
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="text-sm font-medium text-slate-700">เงินมัดจำ (บาท)</label>
+              <label className="text-sm font-medium text-slate-700">เงินประกันห้อง (บาท)</label>
               <Input
                 type="number"
                 min="0"

@@ -214,7 +214,7 @@ export const MoveOutSettlement: React.FC = () => {
         outstandingBalance: String(outstanding),
       }));
     } catch {
-      addToast('ไม่สามารถดึงข้อมูลมัดจำ/ยอดค้างชำระได้', 'error');
+      addToast('ไม่สามารถดึงข้อมูลเงินประกันห้อง/ยอดค้างชำระได้', 'error');
     } finally {
       setLoadingDeposit(false);
       setLoadingOutstanding(false);
@@ -343,7 +343,7 @@ export const MoveOutSettlement: React.FC = () => {
                     <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest">ห้อง</th>
                     <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest">ลูกค้า</th>
                     <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest">วันย้ายออก</th>
-                    <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest text-right">เงินมัดจำ</th>
+                    <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest text-right">เงินประกันห้อง</th>
                     <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest text-right">หักค่าเสียหาย</th>
                     <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest text-right">คืนสุทธิ</th>
                     <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest text-center">สถานะ</th>
@@ -430,7 +430,7 @@ export const MoveOutSettlement: React.FC = () => {
               <Input type="date" value={form.moveOutDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, moveOutDate: e.target.value })} />
             </div>
             <div>
-              <label className="text-sm font-medium">เงินมัดจำ {loadingDeposit && <span className="text-xs text-gray-400 font-normal">(กำลังโหลด...)</span>}</label>
+              <label className="text-sm font-medium">เงินประกันห้อง {loadingDeposit && <span className="text-xs text-gray-400 font-normal">(กำลังโหลด...)</span>}</label>
               <Input type="number" value={form.totalDeposit} placeholder={loadingDeposit ? 'กำลังดึงข้อมูล...' : '0'} disabled={loadingDeposit} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, totalDeposit: e.target.value })} />
             </div>
             <div className="grid grid-cols-2 gap-4">

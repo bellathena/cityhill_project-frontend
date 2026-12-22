@@ -18,6 +18,12 @@ import { useReactToPrint } from "react-to-print";
 import ContractPdf from "../../component/ContractPdf";
 import { useToast } from "../../context/ToastContext";
 
+const ALLOWED_TYPE_LABELS: Record<string, string> = {
+  MONTHLY: "รายเดือนเท่านั้น",
+  DAILY: "รายวันเท่านั้น",
+  FLEXIBLE: "ทั้งสองแบบ",
+};
+
 const ContractDetail = () => {
   const { contractId } = useParams();
   const { addToast } = useToast();
@@ -140,7 +146,7 @@ const ContractDetail = () => {
       style: "bg-orange-50 text-orange-700 border-orange-200",
     },
     CLOSED: {
-      label: "หมดสัญญาแล้ว",
+      label: "สิ้นสุดสัญญาแล้ว",
       style: "bg-slate-50 text-slate-700 border-slate-200",
     },
   };
@@ -331,7 +337,7 @@ const ContractDetail = () => {
               <div className="flex justify-between text-sm">
                 <span className="text-slate-500">ประเภท</span>
                 <span className="font-medium text-slate-800">
-                  {room.allowedType}
+                  {ALLOWED_TYPE_LABELS[room.allowedType] ?? room.allowedType}
                 </span>
               </div>
             </div>
@@ -350,7 +356,7 @@ const ContractDetail = () => {
                 isTotal
               />
               <div className="pt-2 space-y-2 border-t border-slate-100">
-                <PriceRow label="เงินมัดจำ (Deposit)" amount={depositAmount} />
+                <PriceRow label="เงินประกันห้อง" amount={depositAmount} />
                 <PriceRow label="ค่าเช่าล่วงหน้า" amount={advancePayment} />
               </div>
               <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-100">
@@ -417,7 +423,7 @@ const PriceRow = ({
       className={`${isTotal ? "text-lg font-bold text-slate-900" : "text-slate-700 font-semibold text-sm"}`}
     >
       {amount?.toLocaleString()}{" "}
-      <span className="text-[10px] font-normal text-slate-400">THB</span>
+      <span className="text-[10px] font-normal text-slate-400">บาท</span>
     </span>
   </div>
 );

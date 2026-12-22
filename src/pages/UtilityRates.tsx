@@ -383,19 +383,19 @@ export const UtilityRates: React.FC = () => {
                             iconOverrides[u.id] ?? getAutoIconKey(u.uType),
                           );
                         }}
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                        className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-xs text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
                         title="แก้ไข"
                       >
-                        <Edit2 size={15} />
+                        <Edit2 size={15} /> แก้ไข
                       </button>
                       <button
                         onClick={() =>
                           setConfirmData({ isOpen: true, id: u.id })
                         }
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                        className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-xs text-gray-500 hover:text-red-500 hover:bg-red-50 transition-colors"
                         title="ลบ"
                       >
-                        <Trash2 size={15} />
+                        <Trash2 size={15} /> ลบ
                       </button>
                     </div>
                   )}

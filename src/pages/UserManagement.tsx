@@ -121,21 +121,21 @@ export const UserManagement: React.FC = () => {
       {isLoading ? (
         <div className="text-center py-12 text-gray-500">กำลังโหลด...</div>
       ) : (
-        <div className="bg-white rounded-lg shadow overflow-hidden">
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50 overflow-hidden">
           <table className="w-full">
-            <thead className="bg-gray-50 border-b">
-              <tr>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">ชื่อผู้ใช้</th>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">ชื่อ-นามสกุล</th>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">บทบาท</th>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">เบอร์โทร</th>
-                <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">อีเมล</th>
-                <th className="px-6 py-3 text-center text-sm font-semibold text-gray-700">จัดการ</th>
+            <thead>
+              <tr className="text-left border-b border-slate-50 bg-slate-50/20">
+                <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">ชื่อผู้ใช้</th>
+                <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">ชื่อ-นามสกุล</th>
+                <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">บทบาท</th>
+                <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">เบอร์โทร</th>
+                <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest">อีเมล</th>
+                <th className="px-6 py-4 text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest">จัดการ</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y divide-slate-50">
               {users.map((user) => (
-                <tr key={user.id} className="hover:bg-gray-50">
+                <tr key={user.id} className="hover:bg-slate-50 transition-colors">
                   <td className="px-6 py-4 text-sm font-medium">{user.username}</td>
                   <td className="px-6 py-4 text-sm">{user.fullName}</td>
                   <td className="px-6 py-4">
@@ -147,8 +147,8 @@ export const UserManagement: React.FC = () => {
                   <td className="px-6 py-4 text-sm text-gray-600">{user.email || '-'}</td>
                   <td className="px-6 py-4 text-center">
                     <div className="flex justify-center gap-2">
-                      <button onClick={() => handleEdit(user)} className="p-2 hover:bg-blue-100 rounded-lg text-blue-600"><Edit2 size={16} /></button>
-                      <button onClick={() => setConfirmData({ isOpen: true, userId: user.id })} className="p-2 hover:bg-red-100 rounded-lg text-red-600"><Trash2 size={16} /></button>
+                      <button onClick={() => handleEdit(user)} className="px-3 py-1.5 flex items-center gap-1.5 text-sm hover:bg-blue-100 rounded-lg text-blue-600"><Edit2 size={16} /> แก้ไข</button>
+                      <button onClick={() => setConfirmData({ isOpen: true, userId: user.id })} className="px-3 py-1.5 flex items-center gap-1.5 text-sm hover:bg-red-100 rounded-lg text-red-600"><Trash2 size={16} /> ลบ</button>
                     </div>
                   </td>
                 </tr>
