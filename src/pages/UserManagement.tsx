@@ -1,3 +1,5 @@
+import { focusInvalid } from '../lib/focusInvalid';
+import { Loading } from '../component/Loading';
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit2, Trash2 } from 'lucide-react';
 import { Button } from '../component/ui/button';
@@ -17,8 +19,9 @@ interface User {
 
 export const UserManagement: React.FC = () => {
   const { addToast } = useToast();
+  const [showErrors, setShowErrors] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAddMode, setIsAddMode] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
@@ -53,6 +56,7 @@ export const UserManagement: React.FC = () => {
     setIsAddMode(true);
     setSelectedUser(null);
     setFormData({ username: '', password: '', fullName: '', role: 'STAFF', phone: '', email: '' });
+    setShowErrors(false);
     setIsDialogOpen(true);
   };
 
@@ -67,17 +71,22 @@ export const UserManagement: React.FC = () => {
       phone: user.phone || '',
       email: user.email || '',
     });
+    setShowErrors(false);
     setIsDialogOpen(true);
   };
 
   const handleSave = async () => {
     try {
       if (!formData.username.trim() || !formData.fullName.trim()) {
+        setShowErrors(true);
+        focusInvalid();
         addToast('กรุณากรอกชื่อผู้ใช้และชื่อ-นามสกุล', 'warning');
         return;
       }
       if (isAddMode) {
         if (!formData.password || formData.password.length < 6) {
+          setShowErrors(true);
+          focusInvalid();
           addToast('รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร', 'warning');
           return;
         }
@@ -113,15 +122,15 @@ export const UserManagement: React.FC = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">จัดการผู้ใช้งาน</h1>
-        <Button onClick={handleAdd} className="flex items-center gap-2">
+        <Button disabled={isLoading} onClick={handleAdd} className="flex items-center gap-2">
           <Plus size={20} /> เพิ่มผู้ใช้
         </Button>
       </div>
 
       {isLoading ? (
-        <div className="text-center py-12 text-gray-500">กำลังโหลด...</div>
+        <Loading />
       ) : (
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50 overflow-hidden">
+        <div className="data-grid bg-white rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50 overflow-hidden">
           <table className="w-full">
             <thead>
               <tr className="text-left border-b border-slate-50 bg-slate-50/20">
@@ -169,15 +178,15 @@ export const UserManagement: React.FC = () => {
           <div className="space-y-4 py-4">
             <div>
               <label className="text-sm font-medium">ชื่อผู้ใช้ *</label>
-              <Input value={formData.username} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, username: e.target.value })} placeholder="username" />
+              <Input aria-invalid={showErrors && !formData.username.trim()} value={formData.username} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, username: e.target.value })} placeholder="username" />
             </div>
             <div>
               <label className="text-sm font-medium">รหัสผ่าน {isAddMode ? '*' : '(เว้นว่างหากไม่เปลี่ยน)'}</label>
-              <Input type="password" value={formData.password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, password: e.target.value })} placeholder={isAddMode ? 'อย่างน้อย 6 ตัวอักษร' : 'เว้นว่างหากไม่เปลี่ยน'} />
+              <Input type="password" aria-invalid={showErrors && isAddMode && formData.password.length < 6} value={formData.password} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, password: e.target.value })} placeholder={isAddMode ? 'อย่างน้อย 6 ตัวอักษร' : 'เว้นว่างหากไม่เปลี่ยน'} />
             </div>
             <div>
               <label className="text-sm font-medium">ชื่อ-นามสกุล *</label>
-              <Input value={formData.fullName} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, fullName: e.target.value })} placeholder="ชื่อ-นามสกุล" />
+              <Input aria-invalid={showErrors && !formData.fullName.trim()} value={formData.fullName} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, fullName: e.target.value })} placeholder="ชื่อ-นามสกุล" />
             </div>
             <div>
               <label className="text-sm font-medium">บทบาท</label>
@@ -194,7 +203,7 @@ export const UserManagement: React.FC = () => {
               <label className="text-sm font-medium">อีเมล</label>
               <Input value={formData.email} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, email: e.target.value })} placeholder="email@example.com" />
             </div>
-            <Button onClick={handleSave} className="w-full">บันทึก</Button>
+            <Button aria-keyshortcuts="Control+s Meta+s" onClick={handleSave} className="w-full">บันทึก</Button>
           </div>
         </DialogContent>
       </Dialog>

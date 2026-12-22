@@ -1,3 +1,4 @@
+import { Loading } from '../../component/Loading';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../../lib/axios";
@@ -98,12 +99,7 @@ const ContractDetail = () => {
       setIsProcessing(false);
     }
   };
-  if (loading)
-    return (
-      <div className="flex justify-center items-center h-64 animate-pulse text-slate-500">
-        กำลังโหลดข้อมูลสัญญา...
-      </div>
-    );
+  if (loading) return <Loading />;
   if (!contract)
     return (
       <div className="p-10 text-center text-red-500 bg-red-50 rounded-lg border border-red-100 m-6">
@@ -190,6 +186,7 @@ const ContractDetail = () => {
         <div className="flex items-center gap-2 bg-slate-100/50 p-1.5 rounded-2xl border border-slate-200">
           {/* ปุ่มพิมพ์: ปรับให้ดูเบาลง เป็น Secondary Action */}
           <Button
+            aria-keyshortcuts="Control+p Meta+p" title="พิมพ์สัญญา (Ctrl+P)"
             onClick={() => handlePrint()}
             variant="ghost"
             className="flex items-center gap-2 px-4 py-2 text-slate-600 hover:text-indigo-600 hover:bg-white rounded-xl transition-all"

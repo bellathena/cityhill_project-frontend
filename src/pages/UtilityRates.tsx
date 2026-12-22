@@ -1,3 +1,5 @@
+import { focusInvalid } from '../lib/focusInvalid';
+import { Loading } from '../component/Loading';
 import React, { useState, useEffect } from "react";
 import {
   Plus,
@@ -200,8 +202,9 @@ const IconPicker = ({
 
 export const UtilityRates: React.FC = () => {
   const { addToast } = useToast();
+  const [showErrors, setShowErrors] = useState(false);
   const [utilities, setUtilities] = useState<Utility[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editMeter, setEditMeter] = useState(false);
   const [newMeter, setNewMeter] = useState(false);
@@ -253,6 +256,8 @@ export const UtilityRates: React.FC = () => {
 
   const handleAdd = async () => {
     if (!newType.trim() || !newRate.trim()) {
+      setShowErrors(true);
+      focusInvalid();
       addToast("กรุณากรอกชื่อและอัตรา", "warning");
       return;
     }
@@ -316,6 +321,7 @@ export const UtilityRates: React.FC = () => {
           </div>
           <Button
             onClick={() => {
+              setShowErrors(false);
               setShowAddForm(true);
               setNewType("");
               setNewMeter(false);
@@ -336,10 +342,7 @@ export const UtilityRates: React.FC = () => {
       </div>
 
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-20 gap-3 text-gray-400">
-          <div className="w-8 h-8 border-2 border-indigo-300 border-t-indigo-600 rounded-full animate-spin" />
-          <span className="text-sm">กำลังโหลดข้อมูล...</span>
-        </div>
+        <Loading />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {utilities.map((u) => {
@@ -438,6 +441,7 @@ export const UtilityRates: React.FC = () => {
                       </label>
                       <div className="flex gap-2 pt-1">
                         <Button
+                          aria-keyshortcuts={showAddForm ? undefined : "Control+s Meta+s"}
                           onClick={() => handleSaveRate(u.id)}
                           size="sm"
                           className="flex-1 flex items-center justify-center gap-1.5"
@@ -499,7 +503,7 @@ export const UtilityRates: React.FC = () => {
                   </label>
                   <Input
                     placeholder="เช่น ไฟฟ้า, น้ำประปา"
-                    value={newType}
+                    aria-invalid={showErrors && !newType.trim()} value={newType}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                       setNewType(e.target.value)
                     }
@@ -515,7 +519,7 @@ export const UtilityRates: React.FC = () => {
                     type="number"
                     step="0.01"
                     placeholder="0.00"
-                    value={newRate}
+                    aria-invalid={showErrors && !newRate.trim()} value={newRate}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                       setNewRate(e.target.value)
                     }
@@ -528,6 +532,7 @@ export const UtilityRates: React.FC = () => {
                 </label>
                 <div className="flex gap-2 pt-1">
                   <Button
+                    aria-keyshortcuts={editingId === null ? "Control+s Meta+s" : undefined}
                     onClick={handleAdd}
                     className="flex-1 flex items-center justify-center gap-1.5"
                   >

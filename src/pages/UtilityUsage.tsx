@@ -1,3 +1,6 @@
+import { useConfirmation } from '../component/useConfirmation';
+import { focusInvalid } from '../lib/focusInvalid';
+import { Loading } from '../component/Loading';
 import React, { useState, useEffect } from 'react';
 import { isAxiosError } from 'axios';
 import { ClipboardList, Save, Zap, Droplets } from 'lucide-react';
@@ -52,9 +55,10 @@ interface Draft {
   conflict?: UsageRecord;
 }
 
+const validReading = (input: string) => /^\d{1,10}(\.\d{1,2})?$/.test(input);
+
 function usageUnits({ value, previous }: Draft, meter: boolean) {
-  const valid = (input: string) => /^\d{1,10}(\.\d{1,2})?$/.test(input);
-  if (!valid(value) || (meter && !valid(previous))) return null;
+  if (!validReading(value) || (meter && !validReading(previous))) return null;
   const units = (Math.round(Number(value) * 100) - (meter ? Math.round(Number(previous) * 100) : 0)) / 100;
   return units >= 0 && units < 100000000 ? units : null;
 }
@@ -93,10 +97,11 @@ export const UtilityUsage: React.FC = () => {
   const [utilityTypes, setUtilityTypes] = useState<UtilityType[]>([]);
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [usages, setUsages] = useState<UsageRecord[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [progress, setProgress] = useState<{ key: string; index: number; total: number } | null>(null);
   const saving = progress !== null;
+  const { ask, confirmation } = useConfirmation();
 
   useEffect(() => { fetchData(); }, []);
 
@@ -180,7 +185,10 @@ export const UtilityUsage: React.FC = () => {
       .filter(({ cell }) => cell.dirty && !cell.otherTenant && !cell.paid);
     if (!edits.length) return addToast('ไม่มีข้อมูลที่ต้องบันทึก', 'warning');
     const invalid = edits.find(({ cell }) => cell.units == null);
-    if (invalid) return addToast(`ตรวจสอบ${invalid.ut.uType} ห้อง ${invalid.c.roomId} ก่อนบันทึก`, 'warning');
+    if (invalid) {
+      focusInvalid();
+      return addToast(`ตรวจสอบ${invalid.ut.uType} ห้อง ${invalid.c.roomId} ก่อนบันทึก`, 'warning');
+    }
 
     let saved = 0;
     let cancelled = 0;
@@ -204,10 +212,11 @@ export const UtilityUsage: React.FC = () => {
           : api.post('/utility-usages', { roomId: c.roomId, uTypeId: ut.id, year: selectedYear, month, ...payload, confirmation });
 
         try {
-          const response = await save().catch(err => {
+          const response = await save().catch(async err => {
             const message = err.response?.data?.confirmation;
             if (!message) throw err;
-            return window.confirm(`${message}\nยืนยันการปรับยอดหรือไม่?`) ? save(message) : null;
+            const approved = await ask({ title: 'ยืนยันการปรับยอด?', description: message, confirmText: 'ปรับยอด' });
+            return approved ? save(message) : null;
           });
           if (!response) {
             cancelled++;
@@ -250,6 +259,7 @@ export const UtilityUsage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {confirmation}
       <div className="rounded-2xl bg-gradient-to-r from-sky-50 via-white to-emerald-50 border border-sky-100 p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -274,7 +284,7 @@ export const UtilityUsage: React.FC = () => {
             </Select>
           </div>
           <div className="flex-1 min-w-[160px]">
-            <label className="block text-sm font-medium text-gray-700 mb-1">ปี (ค.ศ.)</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">ปี พ.ศ. (ค.ศ.)</label>
             <Select disabled={saving} value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))}>
               {buddhistYears.map((y) => (<option key={y} value={y}>{y + 543} ({y})</option>))}
             </Select>
@@ -288,7 +298,7 @@ export const UtilityUsage: React.FC = () => {
               ))}
             </Select>
           </div>
-          <Button disabled={saving || isLoading} onClick={handleSave} className="flex items-center gap-2 whitespace-nowrap">
+          <Button title="บันทึก (Ctrl+S)" aria-keyshortcuts="Control+s Meta+s" disabled={saving || isLoading} onClick={handleSave} className="flex items-center gap-2 whitespace-nowrap">
             <Save size={16} />
             <span role="status">{progress ? `กำลังบันทึก ${progress.index}/${progress.total}` : 'บันทึกข้อมูล'}</span>
           </Button>
@@ -329,11 +339,11 @@ export const UtilityUsage: React.FC = () => {
         </div>
 
         {isLoading ? (
-          <div className="py-16 text-center text-gray-400">กำลังโหลด...</div>
+          <Loading />
         ) : displayedContracts.length === 0 ? (
           <div className="py-16 text-center text-gray-400">ไม่พบสัญญาที่ใช้งาน</div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="data-grid overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-gray-50 border-b">
@@ -393,25 +403,26 @@ export const UtilityUsage: React.FC = () => {
                         const failed = dirty && !pending && draft.error;
                         const latest = draft.conflict;
                         const field = (name: 'value' | 'previous', label: string) => (
-                          <label className="flex items-center justify-between gap-2 whitespace-nowrap text-xs text-gray-700">
+                          <label className="flex flex-col gap-1 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-2 whitespace-nowrap text-xs text-gray-700">
                             {label}
                             <Input type="number" min="0" step="0.01" inputMode="decimal"
                               aria-label={`ห้อง ${c.roomId} ${ut.uType} ${label}`}
+                              aria-invalid={dirty && units == null && (name === 'value' || !validReading(draft.previous))}
                               disabled={saving || paid || !!latest} value={draft[name]} placeholder="—"
                               onChange={e => {
                                 const value = e.target.value;
                                 setDrafts(prev => ({ ...prev, [cell.key]: { ...draft, [name]: value, error: undefined } }));
                               }}
-                              className="max-w-32 bg-white text-right text-sm tabular-nums disabled:bg-gray-100" />
+                              className="2xl:max-w-32 bg-white text-right text-sm tabular-nums disabled:bg-gray-100" />
                           </label>
                         );
 
                         return (
                           <td key={ut.id} className="px-3 py-2">
                             {cell.otherTenant ? <p className="text-xs text-amber-800">มีรายการของสัญญาอื่นแล้ว</p> : (
-                              <div className={`min-w-48 space-y-1.5 rounded-lg border p-2 ${colors.bg} ${colors.border}`}>
+                              <div className={`min-w-32 2xl:min-w-48 space-y-1.5 rounded-lg border p-2 ${colors.bg} ${colors.border}`}>
                                 {meter && (cell.locked ? (
-                                  <p className="flex justify-between px-1 text-xs text-gray-600">
+                                  <p className="flex flex-wrap justify-between gap-1 px-1 text-xs text-gray-600">
                                     มิเตอร์ก่อน <span className="tabular-nums">{draft.previous}</span>
                                   </p>
                                 ) : field('previous', 'มิเตอร์ก่อน'))}

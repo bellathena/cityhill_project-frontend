@@ -32,6 +32,7 @@ interface ContractFormData {
 
 interface CreateContractDialogProps {
   open: boolean;
+  showErrors: boolean;
   onOpenChange: (open: boolean) => void;
   form: ContractFormData;
   setForm: React.Dispatch<React.SetStateAction<ContractFormData>>;
@@ -49,6 +50,7 @@ interface CreateContractDialogProps {
 
 export const CreateContractDialog: React.FC<CreateContractDialogProps> = ({
   open,
+  showErrors,
   onOpenChange,
   form,
   setForm,
@@ -76,7 +78,7 @@ export const CreateContractDialog: React.FC<CreateContractDialogProps> = ({
               <input
                 type="text"
                 placeholder="พิมพ์เพื่อค้นหาลูกค้า..."
-                value={customerSearch}
+                aria-invalid={showErrors && !form.customerId} value={customerSearch}
                 onChange={(e) => {
                   setCustomerSearch(e.target.value);
                   setShowCustomerDropdown(true);
@@ -119,7 +121,7 @@ export const CreateContractDialog: React.FC<CreateContractDialogProps> = ({
           <div>
             <label className="text-sm font-medium text-slate-700">ห้องพัก *</label>
             <select
-              value={form.roomId}
+              aria-invalid={showErrors && !form.roomId} value={form.roomId}
               onChange={(e) => onRoomChange(e.target.value)}
               className="w-full mt-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
@@ -136,7 +138,7 @@ export const CreateContractDialog: React.FC<CreateContractDialogProps> = ({
               <label className="text-sm font-medium text-slate-700">วันเริ่มสัญญา *</label>
               <Input
                 type="date"
-                value={form.startDate}
+                aria-invalid={showErrors && !form.startDate} value={form.startDate}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                   setForm({ ...form, startDate: e.target.value })
                 }
@@ -160,7 +162,7 @@ export const CreateContractDialog: React.FC<CreateContractDialogProps> = ({
             <Input
               type="number"
               min="0"
-              value={form.monthlyRentRate}
+              aria-invalid={showErrors && !form.monthlyRentRate} value={form.monthlyRentRate}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                 setForm({ ...form, monthlyRentRate: e.target.value })
               }
@@ -196,7 +198,7 @@ export const CreateContractDialog: React.FC<CreateContractDialogProps> = ({
               />
             </div>
           </div>
-          <Button onClick={onCreateContract} disabled={creating} className="w-full">
+          <Button aria-keyshortcuts="Control+s Meta+s" onClick={onCreateContract} disabled={creating} className="w-full">
             {creating ? "กำลังบันทึก..." : "สร้างสัญญา"}
           </Button>
         </div>

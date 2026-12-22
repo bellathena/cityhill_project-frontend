@@ -1,3 +1,4 @@
+import { Loading } from '../component/Loading';
 import { useEffect, useState } from 'react';
 import { Home, Users, FileText, Clock, Receipt } from 'lucide-react';
 import api from '../lib/axios';
@@ -53,7 +54,7 @@ const Dashboard = () => {
     fetchStats();
   }, []);
 
-  if (loading) return <div className="p-6 text-center text-gray-500">กำลังโหลด...</div>;
+  if (loading) return <Loading />;
 
   const cards = [
     { label: 'ห้องทั้งหมด', value: stats.totalRooms, icon: Home, color: 'bg-blue-500', bg: 'bg-blue-50' },

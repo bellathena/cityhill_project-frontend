@@ -56,7 +56,7 @@ export function TeacherStatement({ invoices, period, floor, defaultNumber }: Pro
       ) : !rows.length ? (
         <p className="py-8 text-center text-gray-600">ไม่พบยอดค้างชำระของอาจารย์ในรอบนี้ กรุณาตรวจสอบประเภทลูกค้าและใบแจ้งหนี้</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="data-grid overflow-x-auto">
           <table className="w-full min-w-[600px] text-right text-sm tabular-nums">
             <thead className="bg-slate-100">
               <tr>
@@ -86,7 +86,7 @@ export function TeacherStatement({ invoices, period, floor, defaultNumber }: Pro
         </div>
       )}
       <div className="mt-5 flex justify-end">
-        <Button disabled={!!conflicts.length || !rows.length || !number.trim() || !date} onClick={() => {
+        <Button aria-keyshortcuts="Control+p Meta+p" title="พิมพ์ (Ctrl+P)" disabled={!!conflicts.length || !rows.length || !number.trim() || !date} onClick={() => {
           if (!printStatement(number.trim(), date, period, { rows, total })) addToast('โปรดอนุญาตป๊อปอัปเพื่อพิมพ์ใบวางบิล', 'error');
         }}>
           <Printer size={16} /> พิมพ์ใบวางบิล

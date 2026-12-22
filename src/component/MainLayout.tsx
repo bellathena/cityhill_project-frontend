@@ -1,3 +1,4 @@
+import { handleShortcut } from "../lib/shortcuts";
 import { useState, useEffect } from "react";
 import { Outlet, Link, useLocation } from "react-router";
 import { version } from "../../package.json";
@@ -25,17 +26,28 @@ interface MenuItem {
   path: string;
 }
 
+const dataMenuItems: MenuItem[] = [
+  { icon: Grid3x3, label: "จัดการประเภทห้องพัก", path: "/room-types" },
+  { icon: Home, label: "จัดการห้องพัก", path: "/room-management" },
+  { icon: Users, label: "จัดการลูกค้า", path: "/customers" },
+  { icon: Droplets, label: "ค่าสาธารณูปโภค", path: "/utility-management" },
+];
+
 export default function MainLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [isMobile, setIsMobile] = useState(false);
-  const [dataGroupOpen, setDataGroupOpen] = useState(false);
   const location = useLocation();
-  const [reportsOpen, setReportsOpen] = useState(location.pathname.startsWith('/reports/'));
+  const inData = dataMenuItems.some(item => item.path === location.pathname);
+  const [groups, setGroups] = useState<{ key: string; data: boolean; reports: boolean }>();
+  const { data, reports } = groups?.key === location.key ? groups : {
+    data: inData, reports: location.pathname.startsWith('/reports/'),
+  };
+  const isCurrent = (path: string) => location.pathname === path || location.pathname.startsWith(path + "/");
 
   useEffect(() => {
-    if (location.pathname.startsWith('/reports/')) setReportsOpen(true);
-  }, [location.pathname]);
-
+    window.addEventListener("keydown", handleShortcut);
+    return () => window.removeEventListener("keydown", handleShortcut);
+  }, []);
   const storedUser = (() => {
     try { const u = localStorage.getItem('currentUser'); return u ? JSON.parse(u) : null; } catch { return null; }
   })();
@@ -63,13 +75,6 @@ export default function MainLayout() {
 
   const topMenuItems: MenuItem[] = [
     { icon: BarChart3, label: "หน้าหลัก", path: "/" },
-  ];
-
-  const dataMenuItems: MenuItem[] = [
-    { icon: Grid3x3, label: "จัดการประเภทห้องพัก", path: "/room-types" },
-    { icon: Home, label: "จัดการห้องพัก", path: "/room-management" },
-    { icon: Users, label: "จัดการลูกค้า", path: "/customers" },
-    { icon: Droplets, label: "ค่าสาธารณูปโภค", path: "/utility-management" },
   ];
 
   const reportMenuItems: MenuItem[] = [
@@ -100,7 +105,7 @@ export default function MainLayout() {
           sidebarOpen || isMobile ? "px-4 py-3 gap-3" : "justify-center py-3"
         } ${
           items.some((i) => i.path === location.pathname)
-            ? "bg-blue-700/60 text-white"
+            ? (open && sidebarOpen ? "bg-blue-700/60 text-white" : "bg-white text-blue-900")
             : "hover:bg-blue-700/50 text-blue-100 hover:text-white"
         }`}
       >
@@ -121,7 +126,7 @@ export default function MainLayout() {
         <div className="mt-1 ml-3 pl-3 border-l border-blue-700/50 space-y-1">
           {items.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path;
+            const isActive = isCurrent(item.path);
             return (
               <Link
                 key={item.path}
@@ -192,11 +197,12 @@ export default function MainLayout() {
           {/* Top items */}
           {topMenuItems.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path;
+            const isActive = isCurrent(item.path);
             return (
               <Link
                 key={item.path}
                 to={item.path}
+                aria-current={isActive ? "page" : undefined}
                 onClick={handleNavClick}
                 title={!sidebarOpen ? item.label : ""}
                 className={`flex items-center transition-all duration-200 group rounded-xl ${
@@ -211,7 +217,7 @@ export default function MainLayout() {
             );
           })}
 
-          {renderGroup("จัดการข้อมูล", Database, dataMenuItems, dataGroupOpen, setDataGroupOpen)}
+          {renderGroup("จัดการข้อมูล", Database, dataMenuItems, data, open => setGroups({ key: location.key, data: open, reports }))}
 
           {/* Remaining items */}
           {[{ icon: Clock, label: "จัดการเช่ารายวัน", path: "/daily-rental" },
@@ -222,11 +228,12 @@ export default function MainLayout() {
             // { icon: UserCog, label: "จัดการผู้ใช้งาน", path: "/users" },
           ].map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path;
+            const isActive = isCurrent(item.path);
             return (
               <Link
                 key={item.path}
                 to={item.path}
+                aria-current={isActive ? "page" : undefined}
                 onClick={handleNavClick}
                 title={!sidebarOpen ? item.label : ""}
                 className={`flex items-center transition-all duration-200 group rounded-xl ${
@@ -240,7 +247,7 @@ export default function MainLayout() {
               </Link>
             );
           })}
-          {renderGroup("รายงาน", FileChartColumn, reportMenuItems, reportsOpen, setReportsOpen)}
+          {renderGroup("รายงาน", FileChartColumn, reportMenuItems, reports, open => setGroups({ key: location.key, data, reports: open }))}
         </nav>
 
         <footer className="border-t border-blue-700/50 py-4 text-xs text-blue-200">
@@ -260,6 +267,7 @@ export default function MainLayout() {
           <div className="px-4 md:px-6 py-4 flex items-center justify-between">
             <div className="flex items-center gap-4">
               <button
+                aria-label={sidebarOpen ? "ย่อเมนู" : "ขยายเมนู"}
                 onClick={() => setSidebarOpen(!sidebarOpen)}
                 className="p-2 hover:bg-gray-100 rounded-xl transition-all duration-200 hover:scale-105 active:scale-95"
               >
@@ -293,7 +301,7 @@ export default function MainLayout() {
 
         {/* Content Area */}
         <main className="flex-1 overflow-auto p-4 md:p-6 bg-gray-50">
-          <div className="max-w-full">
+          <div className="h-full max-w-full">
             <Outlet />
           </div>
         </main>

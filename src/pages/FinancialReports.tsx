@@ -1,3 +1,6 @@
+import { focusInvalid } from '../lib/focusInvalid';
+import { Loading } from '../component/Loading';
+import { useConfirmation } from '../component/useConfirmation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { Plus, Printer, Trash2 } from 'lucide-react';
@@ -33,7 +36,7 @@ export default function FinancialReports() {
   const [reports, setReports] = useState<Summary[]>([]);
   const [draft, setDraft] = useState<Report | null>(null);
   const [deleting, setDeleting] = useState<Summary | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
   const [dirty, setDirty] = useState(false);
   const [backups, setBackups] = useState(recoveries);
   const backupKey = useRef('');
@@ -42,7 +45,8 @@ export default function FinancialReports() {
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [focus, setFocus] = useState('');
-  const [confirmLock, setConfirmLock] = useState(false);
+  const { ask, confirmation } = useConfirmation();
+  const [issue, setIssue] = useState<ReturnType<typeof reportError>>();
   const newRow = useRef<HTMLTableSectionElement>(null);
   const [failed, setFailed] = useState(false);
   const blocker = useBlocker(dirty && !backedUp);
@@ -73,9 +77,18 @@ export default function FinancialReports() {
   }, [run]);
   useEffect(load, [load]);
 
-  async function output(report: Report, mode: 'print' | 'preview' | 'excel') {
+  function valid(report: Report) {
     const error = reportError(report);
-    if (error) return addToast(error, 'warning');
+    if (!error) return true;
+    if (draft) {
+      setIssue(error);
+      focusInvalid();
+    } else addToast(error.message, 'warning');
+    return false;
+  }
+
+  async function output(report: Report, mode: 'print' | 'preview' | 'excel') {
+    if (!valid(report)) return;
     if (mode === 'excel') {
       const { exportExcel } = await import('../lib/reportExcel');
       await exportExcel(report);
@@ -96,6 +109,7 @@ export default function FinancialReports() {
 
   function edit(change: Partial<Report>) {
     const next = { ...draft, ...change };
+    setIssue(undefined);
     setDraft(next);
     setDirty(true);
     try {
@@ -114,13 +128,13 @@ export default function FinancialReports() {
     setBackups(recoveries());
     setDirty(false);
     setBackedUp(false);
+    setIssue(undefined);
     setDraft(null);
   }
 
-  function save(locked = false) {
-    setConfirmLock(false);
-    const error = reportError(draft);
-    if (error) return addToast(error, 'warning');
+  async function save(locked = false) {
+    if (!valid(draft)) return;
+    if (locked && !await ask({ title: 'ทำรายงานให้เสร็จสมบูรณ์?', description: 'ต้องปลดล็อกก่อนจึงจะแก้ไขหรือลบได้', confirmText: 'บันทึกและล็อก' })) return;
     run(async () => {
       const body = { ...draft, locked };
       const { data } = draft.id ? await api.put(path + '/' + draft.id, body) : await api.post(path, body);
@@ -132,8 +146,8 @@ export default function FinancialReports() {
     });
   }
 
-  function unlock(report: Summary) {
-    if (!window.confirm('ปลดล็อกรายงานเพื่อแก้ไขอีกครั้ง?')) return;
+  async function unlock(report: Summary) {
+    if (!await ask({ title: 'ปลดล็อกรายงานเพื่อแก้ไขอีกครั้ง?', description: report.title || period(report), confirmText: 'ปลดล็อก' })) return;
     run(async () => {
       const { data } = await api.patch(path + '/' + report.id + '/unlock', { version: report.version });
       setReports(current => current.map(r => r.id === report.id ? { ...r, ...data } : r));
@@ -152,6 +166,7 @@ export default function FinancialReports() {
   const visible = reports.filter(r => matchesReport(r, search, from, to));
   if (!draft) return (
     <section className="space-y-5">
+      {confirmation}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">รายรับ-รายจ่าย</h1>
         <Button disabled={busy || failed} onClick={() => {
@@ -159,18 +174,19 @@ export default function FinancialReports() {
           setDraft({ title: '', locked: false, startDate: today, endDate: today, items: [blank(today)] });
         }}><Plus size={18} className="mr-1" />สร้างรายงาน</Button>
       </div>
+      {busy && reports.length > 0 && <p role="status">กำลังดำเนินการ…</p>}
       {backups.map(({ key, report }) => (
         <div key={key} className="flex flex-wrap items-center gap-3 rounded-lg bg-amber-50 p-3 text-sm">
           <span className="mr-auto">ร่างในเครื่อง · {report.title || report.startDate} · {report.items.length} แถว</span>
-          <Button disabled={busy} size="sm" onClick={() => {
+          <Button disabled={busy} size="sm" onClick={async () => {
             const stale = report.id && !reports.some(r => r.id === report.id && r.version === report.version && !r.locked);
-            if (stale && !window.confirm('ต้นฉบับเปลี่ยนแล้ว ต้องการกู้เป็นรายงานใหม่หรือไม่?')) return;
+            if (stale && !await ask({ title: 'กู้เป็นรายงานใหม่?', description: 'ต้นฉบับเปลี่ยนแล้ว ระบบจะเก็บร่างนี้แยกจากต้นฉบับ', confirmText: 'กู้รายงาน' })) return;
             backupKey.current = key;
             setDraft(stale ? { ...report, id: undefined, version: undefined } : report);
             setDirty(true); setBackedUp(true);
           }}>ทำต่อ</Button>
-          <Button size="sm" variant="ghost" onClick={() => {
-            if (window.confirm('ลบเฉพาะร่างในเครื่องนี้?')) { backupKey.current = key; leave(true); }
+          <Button size="sm" variant="ghost" disabled={busy} onClick={async () => {
+            if (await ask({ title: 'ลบเฉพาะร่างในเครื่องนี้?', description: report.title || report.startDate, confirmText: 'ลบร่าง', isDangerous: true })) { backupKey.current = key; leave(true); }
           }}>ลบร่างในเครื่อง</Button>
         </div>
       ))}
@@ -181,8 +197,8 @@ export default function FinancialReports() {
         <Button variant="outline" onClick={() => { setSearch(''); setFrom(''); setTo(''); }}>ล้างตัวกรอง</Button>
       </div>
       {from && to && from > to ? <p role="alert">วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่มต้น</p> :
-        failed ? <Button onClick={load}>โหลดรายงานอีกครั้ง</Button> :
-        <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+        busy && !reports.length ? <Loading /> : failed ? <Button onClick={load}>โหลดรายงานอีกครั้ง</Button> :
+        <div className="data-grid overflow-x-auto rounded-xl border border-gray-200 bg-white">
           <table className="w-full min-w-[800px] text-right text-sm tabular-nums">
             <thead className="bg-slate-50 text-slate-600"><tr>
               <th className="p-4 text-left">ช่วงวันที่</th><th>รายรับ</th><th>รายจ่าย</th><th>กำไร (ขาดทุน)</th><th className="pr-4">จัดการ</th>
@@ -232,23 +248,24 @@ export default function FinancialReports() {
     requestAnimationFrame(() => newRow.current?.querySelectorAll<HTMLInputElement>('[data-description]')[index + 1]?.focus());
   }
   return (
-    <fieldset disabled={busy} className="min-w-0 space-y-4">
+    <fieldset disabled={busy} className="report-editor min-w-0 space-y-4">
+      {confirmation}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-2xl font-bold">{draft.id ? 'แก้ไข' : 'สร้าง'}รายงานรายรับ-รายจ่าย</h1>
         {dirty && <span role="status" className={backedUp ? 'text-sm text-slate-600' : 'text-sm text-red-700'}>
           {backedUp ? 'เก็บร่างอัตโนมัติในเบราว์เซอร์นี้แล้ว' : 'เก็บร่างในเครื่องไม่ได้ กรุณากดบันทึกก่อนออก'}</span>}
       </div>
-      <div className="grid gap-4 rounded-xl border border-gray-200 bg-white p-4 sm:grid-cols-2">
-        <label className="sm:col-span-2">ชื่อรายงาน<Input value={draft.title} maxLength={120}
+      <div className="grid gap-4 rounded-xl border border-gray-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
+        <label className="sm:col-span-2 lg:col-span-1">ชื่อรายงาน<Input value={draft.title} maxLength={120}
           onChange={e => edit({ title: e.target.value })} placeholder="บัญชีรายรับ-รายจ่าย" /></label>
-        <div>วันที่เริ่มต้น<ThaiDateField label="วันที่เริ่มต้น" value={startDate} onChange={date => edit({
+        <div>วันที่เริ่มต้น<ThaiDateField invalid={issue?.field === "startDate"} label="วันที่เริ่มต้น" value={startDate} onChange={date => edit({
           startDate: date, endDate: endDate < date ? date : endDate,
           items: items.map(row => !row.description && !row.income && !row.expense && !row.note ? blank(date) : row),
         })} /></div>
-        <div>วันที่สิ้นสุด<ThaiDateField label="วันที่สิ้นสุด" value={endDate} onChange={date => edit({ endDate: date })} /></div>
+        <div>วันที่สิ้นสุด<ThaiDateField invalid={issue?.field === "endDate"} label="วันที่สิ้นสุด" value={endDate} onChange={date => edit({ endDate: date })} /></div>
       </div>
       <p className="text-sm text-slate-600">กด Enter เพื่อแทรกแถวถัดไป หรือวางข้อมูลจาก Excel ในช่องรายการตามลำดับคอลัมน์ด้านล่าง (วัน/เดือน/ปี พ.ศ.)</p>
-      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+      <div className="data-grid overflow-x-auto rounded-xl border border-gray-200 bg-white">
         <table className="w-full min-w-[830px] table-fixed text-sm tabular-nums">
           <colgroup><col className="w-44"/><col/><col className="w-36"/><col className="w-36"/><col/><col className="w-12"/></colgroup>
           <thead className="bg-slate-50"><tr>{['วัน/เดือน/ปี', 'รายการ', 'รายรับ', 'รายจ่าย', 'หมายเหตุ', ''].map(h =>
@@ -261,8 +278,8 @@ export default function FinancialReports() {
                 addRow(i);
               }
             }}>
-            <td className="p-2"><ThaiDateField label={'วันที่แถว ' + (i + 1)} value={row.date} onChange={date => changeRow(i, { date })} /></td>
-            <td className="p-1"><Input data-description="" aria-label={'รายการแถว ' + (i + 1)} maxLength={255} value={row.description}
+            <td className="p-2"><ThaiDateField invalid={issue?.row === i && issue.field === 'date'} label={'วันที่แถว ' + (i + 1)} value={row.date} onChange={date => changeRow(i, { date })} /></td>
+            <td className="p-1"><Input aria-invalid={issue?.row === i && issue.field === 'description'} data-description="" aria-label={'รายการแถว ' + (i + 1)} maxLength={255} value={row.description}
               onPaste={e => {
                 const text = e.clipboardData.getData('text/plain');
                 if (!text.includes('\t')) return;
@@ -278,7 +295,7 @@ export default function FinancialReports() {
               }}
               onChange={e => changeRow(i, { description: e.target.value })} /></td>
             {(['income', 'expense'] as const).map(key => <td className="p-1" key={key}>
-              <Input aria-label={(key === 'income' ? 'รายรับแถว ' : 'รายจ่ายแถว ') + (i + 1)}
+              <Input aria-invalid={issue?.row === i && issue.field === 'amount'} aria-label={(key === 'income' ? 'รายรับแถว ' : 'รายจ่ายแถว ') + (i + 1)}
                 className={`text-right ${key === 'income' ? 'text-emerald-700' : 'text-red-700'}`}
                 inputMode="decimal" placeholder="0.00" value={focus === key + i || !row[key] ? row[key] : fmtNum(Number(row[key]))}
                 onFocus={() => setFocus(key + i)} onBlur={() => {
@@ -293,8 +310,8 @@ export default function FinancialReports() {
             </td>)}
             <td className="p-1"><Input aria-label={'หมายเหตุแถว ' + (i + 1)} maxLength={255} value={row.note}
               onChange={e => changeRow(i, { note: e.target.value })} /></td>
-            <td><Button size="icon" variant="ghost" aria-label={'ลบแถว ' + (i + 1)} onClick={() => {
-              if (!(row.description || row.income || row.expense || row.note) || window.confirm('ลบแถวที่ ' + (i + 1) + '?'))
+            <td><Button size="icon" variant="ghost" aria-label={'ลบแถว ' + (i + 1)} onClick={async () => {
+              if (!(row.description || row.income || row.expense || row.note) || await ask({ title: 'ลบแถวที่ ' + (i + 1) + '?', description: row.description, isDangerous: true, confirmText: 'ลบแถว' }))
                 edit({ items: items.filter((_, index) => index !== i) });
             }}><Trash2 size={16} /></Button></td>
           </tr>)}</tbody>
@@ -306,24 +323,24 @@ export default function FinancialReports() {
         </table>
       </div>
       <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-        <Button variant="outline" onClick={() => addRow()}>
+        <Button aria-invalid={issue?.field === 'add'} variant="outline" onClick={() => addRow()}>
           <Plus size={16} /> เพิ่มแถว</Button>
         <span className="tabular-nums text-emerald-700">รายรับ {fmtNum(sum.income)}</span>
         <span className="tabular-nums text-red-700">รายจ่าย {fmtNum(sum.expense)}</span>
         <strong aria-live="polite" className="tabular-nums">กำไร (ขาดทุน) {fmtNum(sum.net)} บาท</strong>
+        {issue && <p role="alert" className="w-full text-sm font-medium text-red-700">{issue.message}</p>}
+        {busy && <span role="status">กำลังดำเนินการ…</span>}
       </div>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" onClick={() => {
-          if (!dirty || backedUp || window.confirm('ทิ้งข้อมูลที่ยังไม่ได้บันทึก?')) leave(false);
+        <Button variant="ghost" onClick={async () => {
+          if (!dirty || backedUp || await ask({ title: 'ทิ้งข้อมูลที่ยังไม่ได้บันทึก?', confirmText: 'ทิ้งข้อมูล', isDangerous: true })) leave(false);
         }}>กลับหน้ารายงาน</Button>
         <Button variant="outline" onClick={() => run(() => output(draft, 'excel'))}>Excel</Button>
         <Button variant="outline" onClick={() => run(() => output(draft, 'preview'))}>ดูตัวอย่าง</Button>
-        <Button variant="outline" onClick={() => run(() => output(draft, 'print'))}><Printer size={16} className="mr-2"/>พิมพ์รายงาน</Button>
-        <Button variant="outline" onClick={() => save()}>บันทึกฉบับร่าง</Button>
-        <Button onClick={() => setConfirmLock(true)}>บันทึกและล็อก</Button>
+        <Button variant="outline" aria-keyshortcuts="Control+p Meta+p" onClick={() => run(() => output(draft, 'print'))}><Printer size={16} className="mr-2"/>พิมพ์รายงาน (Ctrl+P)</Button>
+        <Button variant="outline" aria-keyshortcuts="Control+s Meta+s" onClick={() => save()}>บันทึกฉบับร่าง (Ctrl+S)</Button>
+        <Button onClick={() => save(true)}>บันทึกและล็อก</Button>
       </div>
-      <ConfirmDialog isOpen={confirmLock} title="ทำรายงานให้เสร็จสมบูรณ์?" description="ต้องปลดล็อกก่อนจึงจะแก้ไขหรือลบได้"
-        confirmText="บันทึกและล็อก" onCancel={() => setConfirmLock(false)} onConfirm={() => save(true)} />
       <ConfirmDialog isOpen={blocker.state === 'blocked'} title="ออกโดยไม่บันทึก?" description="ข้อมูลที่แก้ไขจะหายไป"
         confirmText="ออกโดยไม่บันทึก" isDangerous onCancel={() => blocker.reset?.()} onConfirm={() => blocker.proceed?.()} />
     </fieldset>

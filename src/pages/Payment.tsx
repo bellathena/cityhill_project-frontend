@@ -1,3 +1,5 @@
+import { focusInvalid } from '../lib/focusInvalid';
+import { Loading } from '../component/Loading';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle, Printer } from 'lucide-react';
@@ -23,6 +25,7 @@ interface ApiInvoice extends ReceiptInvoice {
 const Payment: React.FC = () => {
   const { invoiceId } = useParams<{ invoiceId: string }>();
   const { addToast } = useToast();
+  const [showErrors, setShowErrors] = useState(false);
   const navigate = useNavigate();
 
   const [invoice, setInvoice] = useState<ApiInvoice | null>(null);
@@ -57,6 +60,8 @@ const Payment: React.FC = () => {
     if (!invoice || submitting || invoice.paymentStatus === 'PAID') return;
     const amount = parseFloat(form.amountPaid);
     if (!amount || amount <= 0) {
+      setShowErrors(true);
+      focusInvalid();
       addToast('กรุณากรอกจำนวนเงิน', 'warning');
       return;
     }
@@ -84,7 +89,7 @@ const Payment: React.FC = () => {
   const fmt = (n: number) => Number(n).toLocaleString('th-TH', { minimumFractionDigits: 2 });
   const formatDate = (d: string) => new Date(d).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric' });
 
-  if (loading) return <div className="p-6 text-center text-gray-500">กำลังโหลด...</div>;
+  if (loading) return <Loading />;
   if (!invoice) return <div className="p-6 text-center text-red-500">ไม่พบใบแจ้งหนี้</div>;
 
   const contract = invoice.monthlyContract;
@@ -139,7 +144,7 @@ const Payment: React.FC = () => {
                 <span>{formatDate(p.paymentDate)} · {paymentMethodLabel(p.paymentMethod)}</span>
                 <span className="font-semibold">{fmt(p.amountPaid)} บาท</span>
                 {invoice.paymentStatus === 'PAID' && (
-                  <Button size="sm" onClick={() => {
+                  <Button aria-keyshortcuts={invoice.payments.length === 1 ? "Control+p Meta+p" : undefined} size="sm" onClick={() => {
                     if (!printReceipt(invoice, p.id)) addToast('เปิดใบเสร็จไม่ได้ กรุณาตรวจสอบข้อมูลและอนุญาตป๊อปอัป', 'error');
                   }}>
                     <Printer size={16} /> พิมพ์ใบเสร็จ
@@ -180,7 +185,7 @@ const Payment: React.FC = () => {
             <label className="block text-sm font-medium text-gray-700 mb-1">จำนวนเงิน (บาท)</label>
             <Input
               type="number"
-              value={form.amountPaid}
+              aria-invalid={showErrors && !(Number(form.amountPaid) > 0)} value={form.amountPaid}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, amountPaid: e.target.value })}
               min="0"
               step="0.01"

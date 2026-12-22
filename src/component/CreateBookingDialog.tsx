@@ -34,6 +34,7 @@ interface FormData {
 
 interface CreateBookingDialogProps {
   open: boolean;
+  showErrors: boolean;
   onOpenChange: (open: boolean) => void;
   form: FormData;
   setForm: React.Dispatch<React.SetStateAction<FormData>>;
@@ -51,6 +52,7 @@ interface CreateBookingDialogProps {
 
 export const CreateBookingDialog: React.FC<CreateBookingDialogProps> = ({
   open,
+  showErrors,
   onOpenChange,
   form,
   setForm,
@@ -76,7 +78,7 @@ export const CreateBookingDialog: React.FC<CreateBookingDialogProps> = ({
               <input
                 type="text"
                 placeholder="พิมพ์เพื่อค้นหาลูกค้า..."
-                value={customerSearch}
+                aria-invalid={showErrors && !form.customerId} value={customerSearch}
                 onChange={(e) => {
                   setCustomerSearch(e.target.value);
                   setShowCustomerDropdown(true);
@@ -118,7 +120,7 @@ export const CreateBookingDialog: React.FC<CreateBookingDialogProps> = ({
           </div>
           <div>
             <label className="text-sm font-medium">ห้องพัก *</label>
-            <select value={form.roomId} onChange={(e) => handleRoomChange(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <select aria-invalid={showErrors && !form.roomId} value={form.roomId} onChange={(e) => handleRoomChange(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500">
               <option value="">เลือกห้องว่าง</option>
               {availableRooms.map((r) => (
                 <option key={r.roomNumber} value={r.roomNumber}>
@@ -130,11 +132,11 @@ export const CreateBookingDialog: React.FC<CreateBookingDialogProps> = ({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="text-sm font-medium">เช็คอิน *</label>
-              <Input type="date" value={form.checkInDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, checkInDate: e.target.value })} />
+              <Input type="date" aria-invalid={showErrors && !form.checkInDate} value={form.checkInDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, checkInDate: e.target.value })} />
             </div>
             <div>
               <label className="text-sm font-medium">เช็คเอาท์ *</label>
-              <Input type="date" value={form.checkOutDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, checkOutDate: e.target.value })} />
+              <Input type="date" aria-invalid={showErrors && !form.checkOutDate} value={form.checkOutDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, checkOutDate: e.target.value })} />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-4">
@@ -163,7 +165,7 @@ export const CreateBookingDialog: React.FC<CreateBookingDialogProps> = ({
               </Select>
             </div>
           </div>
-          <Button onClick={handleCreate} className="w-full">บันทึก</Button>
+          <Button aria-keyshortcuts="Control+s Meta+s" onClick={handleCreate} className="w-full">บันทึก</Button>
         </div>
       </DialogContent>
     </Dialog>

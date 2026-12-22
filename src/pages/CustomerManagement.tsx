@@ -1,3 +1,5 @@
+import { focusInvalid } from '../lib/focusInvalid';
+import { Loading } from '../component/Loading';
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Users } from 'lucide-react';
 import { Button } from '../component/ui/button';
@@ -34,7 +36,7 @@ const currentRooms = (customer: Customer) =>
 export const CustomerManagement: React.FC = () => {
   const { addToast } = useToast();
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -114,6 +116,7 @@ export const CustomerManagement: React.FC = () => {
 
   const handleSave = async () => {
     if (!validateForm()) {
+      focusInvalid();
       addToast('ข้อมูลไม่ครบหรือรูปแบบไม่ถูกต้อง กรุณาตรวจสอบช่องที่มีกรอบสีแดง', 'warning');
       return;
     }
@@ -207,10 +210,10 @@ export const CustomerManagement: React.FC = () => {
       </div>
 
       {isLoading ? (
-        <div className="text-center py-12 text-gray-500">กำลังโหลดข้อมูลลูกค้า...</div>
+        <Loading />
       ) : filteredCustomers.length > 0 ? (
         <div className="bg-white rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50 overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="data-grid overflow-x-auto">
             <table className="w-full">
               <thead>
               <tr className="text-left border-b border-slate-50 bg-slate-50/20">
@@ -229,7 +232,7 @@ export const CustomerManagement: React.FC = () => {
                     <td className="px-4 py-4 text-sm font-semibold text-gray-900 text-center whitespace-nowrap">
                       {customer.rooms.length > 0 ? customer.rooms.join(', ') : <span className="text-gray-300">-</span>}
                     </td>
-                    <td className="px-6 py-4 text-sm font-medium text-gray-900 whitespace-nowrap">
+                    <td className="px-6 py-4 text-sm font-medium text-gray-900 whitespace-normal break-words">
                       {customer.fullName}
                       {customer.customerType === 'TEACHER' && (
                         <span className="ml-2 rounded-full bg-indigo-50 px-2 py-1 text-xs text-indigo-800">อาจารย์</span>
@@ -238,7 +241,7 @@ export const CustomerManagement: React.FC = () => {
                     <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{customer.citizenId}</td>
                     <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{customer.phone}</td>
                     <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{customer.carLicense}</td>
-                    <td className="px-6 py-4 text-sm text-gray-600 max-w-xs truncate" title={customer.address}>{customer.address}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600 max-w-44 2xl:max-w-xs whitespace-normal break-words" title={customer.address}>{customer.address}</td>
                     <td className="px-6 py-4 text-center whitespace-nowrap">
                       <div className="flex items-center justify-center gap-2">
                         <button
@@ -299,6 +302,7 @@ export const CustomerManagement: React.FC = () => {
                   }
                 }}
                 placeholder="เช่น ธนพล ใจดี"
+                aria-invalid={!!formErrors.fullName}
                 className={formErrors.fullName ? 'border-red-400 focus-visible:ring-red-400' : ''}
               />
               {formErrors.fullName && (
@@ -317,6 +321,7 @@ export const CustomerManagement: React.FC = () => {
                   }
                 }}
                 placeholder="เช่น 1234567890123"
+                aria-invalid={!!formErrors.citizenId}
                 className={formErrors.citizenId ? 'border-red-400 focus-visible:ring-red-400' : ''}
               />
               {formErrors.citizenId && (
@@ -335,6 +340,7 @@ export const CustomerManagement: React.FC = () => {
                   }
                 }}
                 placeholder="เช่น 0891234567"
+                aria-invalid={!!formErrors.phone}
                 className={formErrors.phone ? 'border-red-400 focus-visible:ring-red-400' : ''}
               />
               {formErrors.phone && (
@@ -367,7 +373,7 @@ export const CustomerManagement: React.FC = () => {
             </div>
 
             <div className="flex gap-3">
-              <Button onClick={handleSave} className="flex-1">
+              <Button aria-keyshortcuts="Control+s Meta+s" onClick={handleSave} className="flex-1">
                 บันทึก
               </Button>
               <Button 

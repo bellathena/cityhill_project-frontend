@@ -1,3 +1,5 @@
+import { focusInvalid } from '../../lib/focusInvalid';
+import { Loading } from '../../component/Loading';
 import React, { useState, useEffect } from "react";
 import { Clock, Plus } from "lucide-react";
 import { Button } from "../../component/ui/button";
@@ -50,6 +52,7 @@ export const ContractManagement: React.FC = () => {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showErrors, setShowErrors] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [customerSearch, setCustomerSearch] = useState("");
@@ -167,6 +170,8 @@ export const ContractManagement: React.FC = () => {
       !form.startDate ||
       !form.monthlyRentRate
     ) {
+      setShowErrors(true);
+      focusInvalid();
       addToast("กรุณากรอกข้อมูลที่จำเป็นให้ครบ", "warning");
       return;
     }
@@ -215,7 +220,7 @@ export const ContractManagement: React.FC = () => {
   };
 
   if (loading) {
-    return <div className="p-6 text-center">กำลังโหลด...</div>;
+    return <Loading />;
   }
 
   return (
@@ -255,6 +260,7 @@ export const ContractManagement: React.FC = () => {
                 });
                 setCustomerSearch("");
                 setShowCustomerDropdown(false);
+                setShowErrors(false);
                 setIsCreateOpen(true);
               }}
               className="flex items-center gap-2"
@@ -313,6 +319,7 @@ export const ContractManagement: React.FC = () => {
       {/* Create Contract Dialog */}
       <CreateContractDialog
         open={isCreateOpen}
+        showErrors={showErrors}
         onOpenChange={(open) => {
           setIsCreateOpen(open);
           if (!open) {

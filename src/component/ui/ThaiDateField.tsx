@@ -3,6 +3,7 @@ import { Calendar } from 'lucide-react';
 
 interface ThaiDateFieldProps {
   label?: string;
+  invalid?: boolean;
   value: string; // ISO format YYYY-MM-DD
   onChange: (value: string) => void;
   className?: string;
@@ -21,6 +22,7 @@ const toThaiDisplay = (iso: string): string => {
 
 export const ThaiDateField: React.FC<ThaiDateFieldProps> = ({
   label,
+  invalid,
   value,
   onChange,
   className = '',
@@ -44,6 +46,7 @@ export const ThaiDateField: React.FC<ThaiDateFieldProps> = ({
     <div className={`relative ${className}`}>
       <input
         type="text"
+        aria-invalid={invalid}
         aria-label={label}
         onKeyDown={e => {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPicker(); }

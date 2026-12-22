@@ -1,3 +1,4 @@
+import { Loading } from '../component/Loading';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Receipt, Plus, Printer as PrintAll } from 'lucide-react';
@@ -42,6 +43,7 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
   const [utilities, setUtilities] = useState<UtilityType[]>([]);
   const [usages, setUsages] = useState<UsageRecord[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState<{ open: boolean; id: number | null }>({ open: false, id: null });
   const [editingInvoiceDate, setEditingInvoiceDate] = useState<{ id: number; value: string } | null>(null);
@@ -195,6 +197,8 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
   };
 
   const handleCreateAll = async () => {
+    if (creating || loading || loadFailed) return;
+    setCreating(true);
     try {
       const activeContracts = contracts.filter((c) => {
         const isActive = c.contractStatus === 'ACTIVE' || c.contractStatus === 'NOTICE';
@@ -214,7 +218,7 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
       const dueYear = selectedMonth + 2 > 12 ? selectedYear + 1 : selectedYear;
       const dueDate = `${dueYear}-${dueMm}-05`;
 
-      await Promise.all(
+      const results = await Promise.allSettled(
         toCreate.map((c) =>
           api.post('/invoices', {
             monthlyContractId: c.id,
@@ -225,10 +229,15 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
         )
       );
 
-      addToast(`สร้างใบแจ้งหนี้ ${toCreate.length} รายการสำเร็จ`, 'success');
-      fetchAll();
+      const failed = results.filter(r => r.status === 'rejected').length;
+      if (failed) addToast(`สร้างใบแจ้งหนี้ได้ ${results.length - failed} รายการ ไม่สำเร็จ ${failed} รายการ`, 'error');
+      else addToast(`สร้างใบแจ้งหนี้ ${toCreate.length} รายการสำเร็จ`, 'success');
+      await fetchAll();
     } catch {
       addToast('เกิดข้อผิดพลาดในการสร้างใบแจ้งหนี้', 'error');
+      await fetchAll();
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -333,7 +342,7 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
         <h1 className="text-2xl font-bold text-gray-800">ใบวางบิลหอพักอาจารย์</h1>
         {filters}
         <section className="rounded-lg bg-white p-5 shadow">
-          {loading ? <p role="status">กำลังโหลดใบแจ้งหนี้…</p> : loadFailed ? (
+          {loading ? <Loading label="กำลังโหลดใบแจ้งหนี้…" /> : loadFailed ? (
             <div role="alert" className="flex items-center gap-3">
               โหลดใบแจ้งหนี้ไม่สำเร็จ <Button onClick={fetchAll}>ลองอีกครั้ง</Button>
             </div>
@@ -357,11 +366,11 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button onClick={handleCreateAll} className="flex items-center gap-2">
-              <Plus size={16} /> สร้างใบแจ้งหนี้
+            <Button disabled={creating || loading || loadFailed} onClick={handleCreateAll} className="flex items-center gap-2">
+              <Plus size={16} /> {creating ? 'กำลังสร้าง…' : 'สร้างใบแจ้งหนี้'}
             </Button>
             {filteredMonthInvoices.length > 0 && (
-              <Button variant="secondary" onClick={handlePrintAll} className="flex items-center gap-2">
+              <Button aria-keyshortcuts="Control+p Meta+p" title="พิมพ์ทั้งหมด (Ctrl+P)" disabled={creating || loading || loadFailed} variant="secondary" onClick={handlePrintAll} className="flex items-center gap-2">
                 <PrintAll size={16} /> พิมพ์ทั้งหมด
               </Button>
             )}
@@ -379,9 +388,12 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
         <div className="bg-white rounded-lg shadow p-4"><p className="text-xs text-gray-500">ยอดรวม</p><p className="text-2xl font-bold text-blue-700">{fmt(totalAmount)}</p></div>
       </div>
 
+      {loadFailed && <div role="alert" className="flex items-center gap-3 text-red-700">
+        โหลดใบแจ้งหนี้ไม่สำเร็จ <Button variant="outline" onClick={fetchAll}>ลองอีกครั้ง</Button>
+      </div>}
       {/* Invoice Table */}
       <BillingInvoiceTable
-        loading={loading}
+        loading={loading || creating}
         invoices={filteredMonthInvoices}
         title="ใบแจ้งหนี้รายเดือน"
         emptyMessage="ไม่มีใบแจ้งหนี้สำหรับเดือนนี้"

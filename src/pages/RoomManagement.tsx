@@ -1,3 +1,5 @@
+import { Loading } from '../component/Loading';
+import { focusInvalid } from '../lib/focusInvalid';
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Search, Building2, BedDouble, Wrench, CheckCircle2 } from 'lucide-react';
 import { Button } from '../component/ui/button';
@@ -39,7 +41,7 @@ export const RoomManagement: React.FC = () => {
   const { addToast } = useToast();
   const [rooms, setRooms] = useState<Room[]>([]);
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
@@ -146,6 +148,7 @@ export const RoomManagement: React.FC = () => {
 
   const handleSave = async () => {
     if (!validateForm()) {
+      focusInvalid();
       addToast('ข้อมูลไม่ครบหรือรูปแบบไม่ถูกต้อง กรุณาตรวจสอบข้อมูลที่กรอก', 'warning');
       return;
     }
@@ -286,10 +289,7 @@ export const RoomManagement: React.FC = () => {
       </div>
 
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-20 gap-3 text-gray-400">
-          <div className="w-8 h-8 border-2 border-indigo-200 border-t-indigo-500 rounded-full animate-spin" />
-          <span className="text-sm">กำลังโหลดห้องพัก...</span>
-        </div>
+        <Loading />
       ) : (
         <>
           <div className="space-y-8">
@@ -354,6 +354,7 @@ export const RoomManagement: React.FC = () => {
                       }}
                       placeholder={placeholder}
                       disabled={disabled}
+                      aria-invalid={!!formErrors[field]}
                       className={formErrors[field] ? 'border-red-400 focus-visible:ring-red-400' : ''}
                     />
                     {formErrors[field] && (
@@ -364,6 +365,7 @@ export const RoomManagement: React.FC = () => {
                 <div>
                   <label className="block text-xs font-medium text-gray-500 mb-1">ประเภทห้อง</label>
                   <select
+                    aria-invalid={!!formErrors.typeId}
                     value={formData.typeId}
                     onChange={(e) => {
                       setFormData({ ...formData, typeId: e.target.value });
@@ -413,7 +415,7 @@ export const RoomManagement: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex gap-2 pt-1">
-                  <Button onClick={handleSave} className="flex-1">บันทึก</Button>
+                  <Button aria-keyshortcuts="Control+s Meta+s" onClick={handleSave} className="flex-1">บันทึก</Button>
                   {!isAddMode && (
                     <Button onClick={() => { if (selectedRoom) { setConfirmData({ isOpen: true, roomNumber: selectedRoom.roomNumber }); setIsDialogOpen(false); } }} className="flex-1 bg-red-600 hover:bg-red-700">
                       <Trash2 size={15} className="mr-1.5" /> ลบ

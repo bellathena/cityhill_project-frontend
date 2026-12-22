@@ -63,7 +63,7 @@ export const DailyBookingTable: React.FC<DailyBookingTableProps> = ({
       {bookingsList.length === 0 ? (
         <div className="px-6 py-12 text-center text-slate-400 italic">{emptyMessage}</div>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="data-grid overflow-x-auto">
           <table className="w-full">
             <thead>
               <tr className="text-left border-b border-slate-50 bg-slate-50/20">

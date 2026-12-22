@@ -48,7 +48,7 @@ export const ContractTable: React.FC<ContractTableProps> = ({
         <h2 className="text-lg font-bold text-slate-800">{title}</h2>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="data-grid overflow-x-auto">
         <table className="w-full">
           <thead>
             <tr className="text-left border-b border-slate-50 bg-slate-50/20">

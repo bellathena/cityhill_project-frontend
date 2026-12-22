@@ -28,15 +28,15 @@ export function totals(items: Pick<Entry, 'income' | 'expense'>[]) {
 }
 
 export function reportError({ startDate, endDate, items }: Report) {
-  if (!startDate || !endDate || startDate > endDate) return 'กรุณาตรวจสอบช่วงวันที่รายงาน';
-  if (!items.length) return 'กรุณาเพิ่มรายการ';
+  if (!startDate || !endDate || startDate > endDate) return { field: !startDate ? 'startDate' : 'endDate', message: 'กรุณาตรวจสอบช่วงวันที่รายงาน' };
+  if (!items.length) return { field: 'add', message: 'กรุณาเพิ่มรายการ' };
   for (const [i, item] of items.entries()) {
     const label = 'แถวที่ ' + (i + 1) + ' ';
-    if (!item.date || item.date < startDate || item.date > endDate) return label + 'เลือกวันที่ภายในช่วงรายงาน';
-    if (!item.description.trim()) return label + 'กรุณากรอกรายการ';
+    if (!item.date || item.date < startDate || item.date > endDate) return { row: i, field: 'date', message: label + 'เลือกวันที่ภายในช่วงรายงาน' };
+    if (!item.description.trim()) return { row: i, field: 'description', message: label + 'กรุณากรอกรายการ' };
     if (![item.income, item.expense].every(n => /^(?:\d{1,8}(?:\.\d{1,2})?)?$/.test(n))
       || (Number(item.income) > 0) === (Number(item.expense) > 0))
-      return label + 'กรอกรายรับหรือรายจ่ายเพียงช่องเดียว ตั้งแต่ 0.01 ถึง 99,999,999.99 บาท';
+      return { row: i, field: 'amount', message: label + 'กรอกรายรับหรือรายจ่ายเพียงช่องเดียว ตั้งแต่ 0.01 ถึง 99,999,999.99 บาท' };
   }
 }
 

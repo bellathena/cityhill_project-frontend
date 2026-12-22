@@ -1,3 +1,5 @@
+import { focusInvalid } from '../../lib/focusInvalid';
+import { Loading } from '../../component/Loading';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Clock,  Plus, Search, X } from 'lucide-react';
@@ -47,6 +49,7 @@ export const DailyRental: React.FC = () => {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showErrors, setShowErrors] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<{ open: boolean; id: number | null }>({ open: false, id: null });
   const now = new Date();
@@ -154,6 +157,8 @@ export const DailyRental: React.FC = () => {
   const handleCreate = async () => {
     try {
       if (!form.customerId || !form.roomId || !form.checkInDate || !form.checkOutDate) {
+        setShowErrors(true);
+        focusInvalid();
         addToast('กรุณากรอกข้อมูลให้ครบ', 'warning');
         return;
       }
@@ -252,11 +257,12 @@ export const DailyRental: React.FC = () => {
               <p className="text-sm text-gray-500">ติดตามผู้เข้าพักปัจจุบันและประวัติการเช็คเอาท์</p>
             </div>
           </div>
-          <Button onClick={() => { 
+          <Button disabled={loading} onClick={() => {
             setForm({ customerId: '', roomId: '', checkInDate: new Date().toISOString().split('T')[0], checkOutDate: '', numGuests: '1', extraBedCount: '0', totalAmount: '', paymentStatus: 'PAID', amountPaid: '' }); 
             setCustomerSearch(''); 
             setShowCustomerDropdown(false); 
-            setIsCreateOpen(true); 
+            setShowErrors(false);
+            setIsCreateOpen(true);
           }} className="flex items-center gap-2">
             <Plus size={16} /> สร้างการพักรายวัน
           </Button>
@@ -302,7 +308,7 @@ export const DailyRental: React.FC = () => {
       </div>
 
       {loading ? (
-        <div className="bg-white rounded-lg shadow py-12 text-center text-gray-400">กำลังโหลด...</div>
+        <Loading />
       ) : (
         <div className="space-y-6">
           {/* ตารางผู้เข้าพัก */}
@@ -342,6 +348,7 @@ export const DailyRental: React.FC = () => {
       {/* Create Booking Dialog */}
       <CreateBookingDialog
         open={isCreateOpen}
+        showErrors={showErrors}
         onOpenChange={setIsCreateOpen}
         form={form}
         setForm={setForm}

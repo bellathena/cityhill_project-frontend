@@ -1,3 +1,4 @@
+import { Loading } from '../component/Loading';
 import React from 'react';
 import { CreditCard, Printer, Receipt, Trash2, Edit2, Check, X } from 'lucide-react';
 import { Button } from './ui/button';
@@ -71,11 +72,11 @@ export const BillingInvoiceTable: React.FC<BillingInvoiceTableProps> = ({
       </div>
 
       {loading ? (
-        <div className="px-6 py-12 text-center text-slate-400 italic">กำลังโหลด...</div>
+        <Loading />
       ) : invoices.length === 0 ? (
         <div className="px-6 py-12 text-center text-slate-400 italic">{emptyMessage}</div>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="data-grid overflow-x-auto">
           <table className="w-full">
             <thead>
               <tr className="text-left border-b border-slate-50 bg-slate-50/20">
