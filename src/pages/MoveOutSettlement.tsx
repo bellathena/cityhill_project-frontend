@@ -140,7 +140,7 @@ export const MoveOutSettlement: React.FC = () => {
   const filteredContracts = contracts.filter((c) => {
     const q = contractSearch.toLowerCase();
     return String(c.room?.roomNumber).includes(q) || (c.customer?.fullName || '').toLowerCase().includes(q);
-  });
+  }).sort((a, b) => a.roomId - b.roomId);
 
   const handleContractChange = async (contractId: string, label: string) => {
     setShowDropdown(false);
@@ -273,7 +273,7 @@ export const MoveOutSettlement: React.FC = () => {
   const filteredSettlements = settlements.filter((s) => {
     const d = new Date(s.moveOutDate);
     return d.getMonth() === selectedMonth && d.getFullYear() === selectedYear;
-  });
+  }).sort((a, b) => (a.contract?.roomId ?? Infinity) - (b.contract?.roomId ?? Infinity));
 
   if (loading) return <div className="p-6 text-center text-gray-500">กำลังโหลด...</div>;
 

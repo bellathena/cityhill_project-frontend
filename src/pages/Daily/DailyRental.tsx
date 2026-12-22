@@ -207,8 +207,13 @@ export const DailyRental: React.FC = () => {
   });
 
   // Separate bookings by status
-  const stayedBookings = filteredBookings.filter((bk) => bk.bookingStatus === 'STAYED');
-  const checkedOutBookings = filteredBookings.filter((bk) => bk.bookingStatus === 'CHECKED_OUT');
+  const stayedBookings = filteredBookings
+    .filter((bk) => bk.bookingStatus === 'STAYED')
+    .sort((a, b) => a.roomId - b.roomId);
+  // History: most recent check-out first.
+  const checkedOutBookings = filteredBookings
+    .filter((bk) => bk.bookingStatus === 'CHECKED_OUT')
+    .sort((a, b) => b.checkOutDate.localeCompare(a.checkOutDate));
 
   const clearFilters = () => { setSearchText(''); setFilterMonth(''); setFilterYear(''); setFilterStatus(''); };
   const hasFilter = searchText || filterMonth || filterYear || filterStatus;

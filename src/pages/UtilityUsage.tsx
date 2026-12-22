@@ -172,7 +172,7 @@ export const UtilityUsage: React.FC = () => {
     if (c.startDate.slice(0, 7) > monthKey || (c.endDate && c.endDate.slice(0, 7) < monthKey)) return false;
     if (selectedFloor === 'all') return true;
     return getContractFloor(c) === Number(selectedFloor);
-  });
+  }).sort((a, b) => a.roomId - b.roomId);
 
   const handleSave = async () => {
     if (saving) return;
