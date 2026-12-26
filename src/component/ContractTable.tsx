@@ -15,6 +15,7 @@ interface ContractTableItem {
   id: number;
   customerId: number;
   roomId: number;
+  contractStatus: string;
   endDate: string | null;
   monthlyRentRate: number;
 }
@@ -47,7 +48,7 @@ export const ContractTable: React.FC<ContractTableProps> = ({
         <h2 className="text-lg font-bold text-slate-800">{title}</h2>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="data-grid overflow-x-auto">
         <table className="w-full">
           <thead>
             <tr className="text-left border-b border-slate-50 bg-slate-50/20">
@@ -71,7 +72,14 @@ export const ContractTable: React.FC<ContractTableProps> = ({
                 const customer = getCustomer(contract.customerId);
                 return (
                   <tr key={contract.id} className="hover:bg-emerald-50/30 transition-colors">
-                    <td className="px-6 py-4 font-black text-slate-700">{room?.roomNumber}</td>
+                    <td className="px-6 py-4 font-black text-slate-700 whitespace-nowrap">
+                      {room?.roomNumber}
+                      {contract.contractStatus === "NOTICE" && (
+                        <span className="ml-2 align-middle text-[10px] font-bold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
+                          แจ้งย้ายออก
+                        </span>
+                      )}
+                    </td>
                     <td className="px-6 py-4">
                       <p className="font-bold text-slate-800">{customer?.fullName}</p>
                       <p className="text-[11px] text-slate-400 font-medium">{customer?.phone}</p>

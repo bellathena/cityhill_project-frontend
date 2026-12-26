@@ -1,3 +1,4 @@
+import { Loading } from '../../component/Loading';
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CheckCircle } from 'lucide-react';
@@ -60,7 +61,7 @@ const DailyDetail: React.FC = () => {
   const formatDate = (d: string) => new Date(d).toLocaleDateString('th-TH', { day: 'numeric', month: 'long', year: 'numeric' });
   const fmt = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2 });
 
-  if (loading) return <div className="p-6 text-center text-gray-500">กำลังโหลด...</div>;
+  if (loading) return <Loading />;
   if (!booking) return <div className="p-6 text-center text-red-500">ไม่พบข้อมูลการจอง</div>;
 
   const { customer, room } = booking;

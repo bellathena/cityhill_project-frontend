@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>City Hill · ผลสำรวจ UX/UI และตัวอย่างหน้ารับเงิน</title>
+<style>
+*{box-sizing:border-box}html{background:#f2f5fa;color:#152946;font:16px/1.6 system-ui,"Thonburi","Leelawadee UI",sans-serif;font-variant-numeric:tabular-nums}
+body,h1,h2,h3,p{margin:0}header{background:#172f58;color:white}nav,main{max-width:1140px;margin:auto;padding:0 24px}nav,.line,.tools,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}nav,.line{justify-content:space-between}nav{padding-block:14px}nav b{letter-spacing:.02em}nav a{color:#fff;text-underline-offset:4px}main{padding-block:30px 48px}
+h1{font-size:clamp(24px,3vw,34px);line-height:1.35}h2{font-size:22px}h3{font-size:18px}p,.note,small{color:#485c74}small{font-size:14px}.intro{max-width:820px;margin:8px 0 19px}
+button,select,input{font:inherit;color:inherit;min-width:0;min-height:44px;background:white;border:1px solid #798ba3;border-radius:8px;padding:7px 12px}button,select{cursor:pointer}button{font-weight:600}button.primary,[aria-pressed=true]{color:white;background:#1d4ed8;border-color:#1d4ed8}
+@media(hover:hover){button:hover{background:#e8efff;color:#163577;border-color:#163577}button.primary:hover,[aria-pressed=true]:hover{color:white;background:#183eab}}
+:focus-visible{outline:3px solid #097797;outline-offset:3px}
+#preview{container-type:inline-size;margin:16px auto 0;max-width:100%}#preview.phone{width:390px}
+.sheet,dialog{background:white;border:1px solid #d4deed;border-radius:16px;box-shadow:0 6px 24px #0b214509;overflow:hidden}
+.sheet>.line{padding:16px 20px 10px}.tools{padding:4px 20px 16px;gap:10px}.tools input{flex:1}.money{text-align:right}.money b{font-size:22px;color:#173fa5}
+.cols{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr 1.12fr 110px;align-items:center;gap:8px;padding:9px 20px;border-top:1px solid #e4eaf3}.cols>*{min-width:0}
+.legend{color:#40526a;background:#f5f8fc;font-size:14px;font-weight:600}.num{text-align:right}.cols button{font-size:15px}.room{font-size:18px}
+.tag{display:inline-block;border-radius:6px;background:#fff0cc;color:#854708;padding:3px 9px;font-size:14px;font-weight:600}.paid{background:#dff6e9;color:#08603d}.partial{background:#e8efff;color:#2447ae}
+.mini{display:none}#none{text-align:center;padding:24px}.foot{padding:10px 20px;background:#f5f8fc;border-top:1px solid #dae4f0}
+@container(max-width:760px){
+.sheet>.line,.tools{padding-inline:14px}.sheet>.line{gap:6px}.tools{display:grid;grid-template-columns:1fr 1fr;gap:7px}.tools input{grid-column:1/-1}.tools button{grid-column:1/-1;font-size:14px;min-height:38px}.tools select{padding-inline:6px}
+.cols{grid-template-columns:1fr auto;gap:6px 10px;padding:14px}.legend,.detail{display:none}.state{grid-area:1/2;justify-self:end}.balance{grid-area:2/1;text-align:left}.mini{display:block;color:#485c74;font-size:14px}.money{text-align:left}.cols button{grid-area:2/2}.sheet h2,.money b{font-size:18px}.money small{display:block}.balance b{font-size:19px}
+}
+dialog{padding:24px;width:min(410px,94vw);max-height:90dvh;overflow:auto;overscroll-behavior:contain;color:inherit}dialog::backdrop{background:#071b3c8c}
+dl{margin:16px 0}dl div{display:flex;gap:16px;justify-content:space-between;padding:5px 0}dd{margin:0;font-weight:700}dl div:last-child{border-top:1px solid #cbd5e1;margin-top:6px;padding-top:10px;color:#1b45ad}dialog input{width:100%;margin-top:5px}output{display:block;background:#eef4ff;color:#1e418a;font-weight:700;padding:12px;margin-top:10px;border-radius:8px}output.warn{background:#ffeded;color:#9e2020}.actions{margin-top:18px;justify-content:flex-end}
+#review{margin-top:38px;border-top:1px solid #cbd6e7;padding-top:24px}#review h3{margin:22px 0 10px}#review p{margin-top:6px}table{width:100%;border-collapse:collapse;background:white;table-layout:fixed;border:1px solid #d5dfed}th,td{text-align:left;vertical-align:top;padding:14px;border-bottom:1px solid #d5dfed}th{background:#e8eef8;font-size:14px}th:first-child{width:27%}th:last-child{width:19%}code{display:block;font:12px/1.55 ui-monospace,monospace;color:#526782;overflow-wrap:anywhere;margin-top:7px}
+.high{color:#a42b20}.mid{color:#865211}.method{margin:26px 0 0;padding:18px;background:#e7edf6;border-radius:10px}
+@media(max-width:800px){main,nav{padding-inline:12px}main{padding-block:20px}nav{font-size:14px}#size{display:none}table,tbody,tr,td{display:block;width:100%}thead{display:none}td{padding:4px 13px;border:0}tr{border-bottom:1px solid #cfdaea;padding:10px 0}td:not(:first-child)::before{content:attr(data-label);margin-right:8px;font-weight:bold;color:#42577b}code{margin-top:4px}.line{gap:7px}}
+@media print{header,#size,dialog{display:none}body,html{background:white;font-size:12px}main{padding:0}tr{break-inside:avoid}#review{break-before:page;margin:0}#preview.phone{width:100%}h3{break-after:avoid}}
+</style>
+<header><nav><b>City Hill　/　UX/UI · v1.3.0</b><a href="#review">ดูผลตรวจ 10 จุด ↓</a></nav></header>
+<main>
+<div class="line"><h1>ค้นหาบิลและตรวจยอดก่อนรับเงิน</h1><button id="size" aria-pressed="false" aria-controls="preview">มุมมองมือถือ 390 px</button></div>
+<p class="intro">ตัวอย่างหน้าจอที่เสนอ ลองเปิดห้อง <b>201</b> แล้วใส่ <b>500</b> บาทเพื่อดูยอดที่ยังค้าง ปิดหน้าต่างแล้วตัวกรองยังอยู่ ข้อมูลทั้งหมดเป็นตัวอย่าง ไม่มีการบันทึกหรือรับเงินจริง</p>
+<section id="preview" aria-label="ตัวอย่างหน้าจอออกบิล">
+<div class="sheet">
+<div class="line"><div><h2>ใบแจ้งหนี้ · ธ.ค. 2569</h2><small>ครบกำหนด 5 ม.ค. 2570</small></div>
+<div class="money" role="status"><small id="totalText"></small> <b id="total"></b></div></div>
+<div class="tools">
+<input id="find" type="search" aria-label="ค้นหาเลขห้องหรือชื่อผู้เช่า" placeholder="ค้นหาเลขห้องหรือชื่อผู้เช่า">
+<select id="floor" aria-label="ชั้น"><option value="">ทุกชั้น</option><option value="1">ชั้น 1</option><option value="2">ชั้น 2</option></select>
+<select id="status" aria-label="สถานะบิล"><option value="">ทุกสถานะ</option><option value="open">มียอดค้าง</option><option value="partial">ชำระบางส่วน</option><option value="paid">ชำระครบ</option></select>
+<button id="clear">ล้างตัวกรอง</button></div>
+<div class="cols legend" aria-hidden="true"><span>ห้อง / ผู้เช่า</span><span>สถานะ</span><span class="num">ยอดบิล (บาท)</span><span class="num">รับแล้ว</span><span class="num">คงเหลือ</span><span></span></div>
+<div id="rows"></div><p id="none" hidden>ไม่พบบิลตามตัวกรอง ลองเปลี่ยนคำค้นหรือล้างตัวกรอง</p>
+<div class="foot"><small>เฉพาะขั้นตอนตรวจยอด · ปรับจำนวนเงินในหน้าต่างตัวอย่างได้</small></div>
+</div></section>
+<dialog id="pay" aria-labelledby="roomTitle">
+<h2 id="roomTitle"></h2><p id="owner"></p>
+<dl><div><dt>ยอดบิล</dt><dd id="billed"></dd></div><div><dt>รับแล้ว</dt><dd id="received"></dd></div><div><dt>คงเหลือ</dt><dd id="due"></dd></div></dl>
+<div id="simulate"><label for="amount">จำนวนเงินที่รับครั้งนี้ (บาท)</label><input id="amount" inputmode="decimal" type="text" aria-describedby="result" autocomplete="off"><output for="amount" id="result"></output></div>
+<div class="actions"><button id="close" class="primary">กลับไปที่รายการ</button></div>
+</dialog>
+<section id="review"><h2>ผลตรวจ 10 จุดที่ควรปรับ</h2>
+<p>ตรวจเมื่อ 26 ธ.ค. 2569 ใน Chrome โดยใช้หน้าจอจากแอป v1.3.0 กับข้อมูลจำลอง สิ่งที่เห็นด้านบนเป็นข้อเสนอสำหรับขั้นตอนตรวจยอดเท่านั้น</p>
+<div id="issues"></div>
+<div class="method"><b>ข้อสรุป · ควรแก้รายการความเสี่ยงสูงก่อนใช้งานจริง</b>
+<p>ตรวจหน้าหลัก สัญญา เช่ารายวัน มิเตอร์ ออกบิล และรับเงินด้วยข้อมูลจำลองในเครื่อง ตรวจการลบและการสร้างบิลจากโค้ดและโครงสร้างฐานข้อมูล ยกเลิกที่กล่องยืนยันลบทุกครั้ง ไม่ได้เชื่อมต่อฐานข้อมูลหรือบริการจริง</p>
+<p>จำลองขนาดหน้าจอออกบิล 1366 × 768 และ 390 × 844 ยังไม่ได้ทดสอบบนโทรศัพท์จริง ด้วยโปรแกรมอ่านหน้าจอ หรือกับผู้ใช้งานหน้างาน ตำแหน่งไฟล์อ้างอิงจากโฟลเดอร์ของแต่ละโปรเจกต์</p></div></section>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const money=n=>(n/100).toLocaleString('th-TH',{minimumFractionDigits:2,maximumFractionDigits:2})
+const bills=[
+ [101,'มะลิ',400000,0],[102,'อรุณ',400000,400000],[103,'ชลธิชา',400000,0],
+ [201,'นภา',400000,100000],[202,'กิตติ',400000,0],[203,'นันทา',400000,0],[204,'ปรีชา',400000,0]
+].map(([room,name,amount,paid])=>({room,name,amount,paid,left:amount-paid}))
+function matches(b,q,f,s){
+ return (!q||String(b.room).includes(q)||b.name.includes(q))&&(!f||String(b.room).startsWith(f))&&
+ (!s||(s==='open'?b.left>0:s==='paid'?b.left===0:b.left>0&&b.paid>0))
+}
+function render(){
+ const list=bills.filter(b=>matches(b,el('find').value.trim(),el('floor').value,el('status').value))
+ el('totalText').textContent='คงเหลือจาก '+list.length+' บิล'
+ el('total').textContent=money(list.reduce((sum,b)=>sum+b.left,0))+' บาท'
+ el('none').hidden=!!list.length
+ el('rows').replaceChildren()
+ for(const b of list){
+  const row=document.createElement('div')
+  row.className='cols'
+  const label=!b.left?'ชำระครบ':b.paid?'ชำระบางส่วน':'รอชำระ'
+  const action=b.left?'รับเงิน':'ดูยอด'
+  row.innerHTML='<div><b class="room">'+b.room+'</b>　'+b.name+'</div>'+
+    '<div class="state"><span class="tag '+(!b.left?'paid':b.paid?'partial':'')+'">'+label+'</span></div>'+
+    '<div class="num detail">'+money(b.amount)+'</div><div class="num detail">'+money(b.paid)+'</div>'+
+    '<div class="num balance"><span class="mini">คงเหลือ (บาท)</span><b>'+money(b.left)+'</b></div>'+
+    '<button class="'+(b.left?'primary':'')+'" aria-label="'+action+' ห้อง '+b.room+'">'+action+'</button>'
+  row.querySelector('button').onclick=()=>openBill(b)
+  el('rows').append(row)
+ }
+}
+function forecast(value,left){
+ if(!/^\d{1,8}(\.\d{1,2})?$/.test(value)||Number(value)<=0)return [true,'กรอกยอดที่มากกว่า 0 บาท ทศนิยมไม่เกิน 2 ตำแหน่ง']
+ const remaining=left-Math.round(Number(value)*100)
+ if(remaining<0)return [true,'เกินยอดค้าง '+money(-remaining)+' บาท กรุณาตรวจยอดอีกครั้ง']
+ return [false,remaining?'หลังรับเงินยังค้าง '+money(remaining)+' บาท':'หลังรับเงินจะชำระครบ']
+}
+function openBill(b){
+ el('roomTitle').textContent='ห้อง '+b.room+' · '+b.name
+ el('owner').textContent='ธันวาคม 2569 · ตัวอย่างเท่านั้น'
+ for(const [id,v] of [['billed',b.amount],['received',b.paid],['due',b.left]])el(id).textContent=money(v)+' บาท'
+ const input=el('amount')
+ el('simulate').hidden=!b.left
+ input.value=(b.left/100).toFixed(2)
+ input.oninput=()=>{
+  const [warn,text]=forecast(input.value.trim(),b.left)
+  input.setAttribute('aria-invalid',String(warn))
+  el('result').classList.toggle('warn',warn)
+  el('result').textContent=text
+ }
+ if(b.left)input.oninput()
+ el('pay').showModal()
+ if(b.left){input.focus();input.select()}
+}
+el('close').onclick=()=>el('pay').close()
+el('size').onclick=()=>el('size').setAttribute('aria-pressed',String(el('preview').classList.toggle('phone')))
+for(const id of ['find','floor','status'])el(id).oninput=render
+el('clear').onclick=()=>{
+ for(const id of ['find','floor','status'])el(id).value=''
+ render()
+ el('find').focus()
+}
+const groups=[
+ ['ความเสี่ยงสูง · ยอดเงินและประวัติรายการ',[
+ ['01　รับเงินตามยอดค้าง','src/pages/Payment.tsx:49, 59–81, 96–97|src/services/paymentService.js:25|src/services/invoiceService.js:65|src/lib/teacherStatement.ts:36',
+ 'บิล 4,000 บาท รับแล้ว 1,000 บาท ช่องรับเงินยังใส่ 4,000 ให้ เมื่อรับเพิ่ม 500 บาท ระบบขึ้น “ชำระเงินแล้ว” ขณะที่ยังค้าง 2,500 บาท',
+ 'เติม 3,000 บาทให้ แสดงยอดหลังรับก่อนกดบันทึก ให้เซิร์ฟเวอร์ตรวจยอดและบันทึกสถานะพร้อมรายการในครั้งเดียว ถ้ารับได้เฉพาะเต็มจำนวน ให้แจ้งเมื่อยอดไม่ตรง',
+ 'ป้องกันรับเกินและปิดบิลก่อนครบ ใบวางบิลครูข้ามบิลที่สถานะชำระแล้ว'],
+ ['02　ป้องกันการลบประวัติรับเงิน','src/component/BillingInvoiceTable.tsx:171|src/pages/Billing.tsx:418|src/services/invoiceService.js:95|prisma/schema.prisma:276',
+ 'ห้อง 102 ชำระครบแล้วแต่ยังกดลบได้ กล่องยืนยันไม่ระบุห้อง เดือน ยอด หรือผลต่อประวัติ โครงสร้างฐานข้อมูลกำหนดให้ลบรายการรับเงินที่ผูกไว้ตามบิล',
+ 'ปิดการลบบิลที่มีรายการรับเงินทั้งหน้าเว็บและ API พร้อมชี้แจงเหตุผล ส่วนบิลที่ลบได้ให้ระบุเลขบิล ห้อง งวด และยอดในคำยืนยัน',
+ 'ลดความเสี่ยงลบหลักฐานรับเงินผิดห้อง'],
+ ['03　ตรวจรอบก่อนออกบิลหลายห้อง','src/pages/Billing.tsx:199–229, 369|src/pages/UtilityUsage.tsx:176–180|src/services/invoiceService.js:33–51',
+ 'ตรวจจากโค้ด ปุ่มสร้างบิลส่งคำขอทันทีตามสถานะและชั้น โดยไม่ได้ตรวจเดือนเริ่มและสิ้นสุดสัญญาแบบหน้ามิเตอร์ วันที่ออกบิลยังเลือกข้ามเดือนได้',
+ 'ใช้เกณฑ์งวดเดียวกันทั้งสองหน้า ตรวจใน API ด้วย สรุป “ธ.ค. 2569 · ชั้น 2 · สร้าง 4 บิล” พร้อมยอดและห้องที่ต้องตรวจมิเตอร์ก่อนยืนยัน เปิดให้ดูเฉพาะห้องที่ล้มเหลวหลังสร้าง',
+ 'ป้องกันบิลย้อนหลังเกินช่วงสัญญาและการสร้างผิดงวด']
+ ]],
+ ['ความเสี่ยงสูง · การรักษาข้อมูลระหว่างทำงาน',[
+ ['04　รักษาร่างจดมิเตอร์','src/pages/UtilityUsage.tsx:101, 182–186, 254–258, 324–337, 440–442|src/pages/FinancialReports.tsx:52–58',
+ 'กรอกค่าน้ำ 122 ห้อง 101 แล้วไปหน้าออกบิลและกลับมา ช่องว่างทันที ไม่มีคำเตือน ปุ่มบันทึกทำงานเฉพาะแถวที่เห็น ยอด “บันทึกแล้ว” นับห้องที่มีอย่างน้อยหนึ่งรายการ',
+ 'แสดง “รอบันทึก 3 รายการ · อยู่ชั้นอื่น 1” และระบุขอบเขตปุ่ม เช่น “บันทึกชั้น 2 (2)” เตือนก่อนออกหากมีร่างทุกชั้นหรือทุกงวด ใช้รูปแบบจากหน้ารายรับรายจ่าย แยกจดครบกับจดบางส่วน',
+ 'ลดการจดซ้ำและป้องกันลืมรายการที่ถูกตัวกรองซ่อน'],
+ ['05　แยกโหลดไม่สำเร็จจากศูนย์','src/pages/Dashboard.tsx:17–55|src/pages/Billing.tsx:391–393',
+ 'เมื่อจำลองให้โหลดรายชื่อลูกค้าล้มเหลวเพียงชุดเดียว การ์ดทั้ง 7 ใบเปลี่ยนเป็น 0 แม้มีห้องอยู่ 12 ห้อง',
+ 'แสดง “โหลดข้อมูลลูกค้าไม่ได้” กับปุ่มลองอีกครั้ง คงตัวเลขชุดอื่นที่โหลดสำเร็จ แสดงขีดแทนตัวเลขที่ยังไม่ทราบ',
+ 'พนักงานไม่ตีความว่าห้องหรือบิลค้างหายไป']
+ ]],
+ ['ความสำคัญปานกลาง · ค้นหาและอ่านข้อมูลให้ตรงกัน',[
+ ['06　ตัวเลขหน้าหลักที่ตรวจสอบต่อได้','src/pages/Dashboard.tsx:43–46, 84–96|src/pages/Contract/ContractManagement.tsx:111–114|src/pages/Daily/DailyRental.tsx:214–221',
+ 'ข้อมูลเดียวกัน หน้าหลักนับสัญญา 8 แต่หน้าสัญญานับ 9 เพราะรวมผู้แจ้งย้ายออก ส่วนรายวันนับ 2 แต่แสดงผู้เข้าพัก 1 อีกคนยังรอเข้าพัก',
+ 'ใช้เกณฑ์เดียวกันสำหรับชื่อเดียวกัน แยกจำนวนรอเข้าพักกับเข้าพักแล้ว ให้กดการ์ดเพื่อดูรายชื่อที่นับ เช่น “9 สัญญา · แจ้งย้ายออก 1”',
+ 'ตามหาสาเหตุของยอดได้โดยไม่ต้องเปิดหลายหน้า'],
+ ['07　กลับมาที่รายการเดิม','src/pages/Billing.tsx:33–35, 294–327, 404|src/pages/Payment.tsx:103',
+ 'เลือกชั้น 2 เห็น 4 บิล เข้าไปรับเงินห้อง 201 แล้วกดย้อนกลับ พบทุกชั้น 7 บิล ต้องเลือกชั้นใหม่',
+ 'เก็บงวด ชั้น สถานะ และตำแหน่งแถวระหว่างเปลี่ยนหน้า เพิ่มค้นหาเลขห้องหรือชื่อและตัวกรองมียอดค้าง ให้โฟกัสกลับมาที่ห้องเดิม',
+ 'ทำงานต่อเนื่องทีละห้องได้ ลดการเลือกผิดคน'],
+ ['08　แสดงวันที่เดิมขณะแก้ไข','src/pages/Billing.tsx:260–262, 303–305|src/component/ui/ThaiDateField.tsx:16–20, 70–77',
+ 'วันที่ 1 ธ.ค. 2569 กลายเป็นช่องว่างเมื่อเปิดแก้ไขข้อมูลจำลองที่ส่งวันที่พร้อมเวลา ป้ายปีระบุ ค.ศ. แต่ตัวเลือกขึ้นต้นด้วย พ.ศ.',
+ 'แปลงวันที่จาก API ให้เป็น YYYY-MM-DD ก่อนส่งเข้าช่องวันที่ ใช้ป้าย “ปี พ.ศ. (ค.ศ.)” เหมือนหน้าจดมิเตอร์',
+ 'เทียบวันเดิมได้ก่อนเปลี่ยนและลดการอ่านปีผิด']
+ ]],
+ ['ความสำคัญปานกลาง · พื้นที่ทำงานและการเข้าถึง',[
+ ['09　เห็นห้องพร้อมยอดและปุ่มรับเงิน','src/pages/Billing.tsx:358–395|src/component/BillingInvoiceTable.tsx:68–90, 144–180|src/component/MainLayout.tsx:266–303',
+ 'ที่ 1366 × 768 เห็นบิลครบ 2 แถวก่อนเลื่อน ส่วนที่ 390 × 844 ยังไม่เห็นบิลแรก เมื่อเลื่อนลงถึงห้อง ยอด สถานะ และปุ่มรับเงินยังอยู่เลยขอบขวา',
+ 'ย่อหัวหน้าและรวมยอดกับตัวกรองบนคอม บนมือถือให้แสดงห้อง ผู้เช่า ยอดค้าง สถานะ และปุ่ม “รับเงิน” ในรายการเดียว กดเพื่อดูรายละเอียดวันที่',
+ 'รู้ว่ากำลังรับเงินห้องไหนโดยไม่ต้องเลื่อนกลับไปดูเลขห้อง'],
+ ['10　ให้โฟกัสอยู่ที่ปุ่มที่มองเห็น','src/component/MainLayout.tsx:153–174, 196–215, 269|src/pages/Payment.tsx:103, 173–192|index.html:2',
+ 'ที่ความกว้าง 390 พิกเซล กด Tab เข้าแอปแล้วไปที่ลิงก์หน้าหลักในเมนูที่ปิดอยู่ ปุ่มลูกศรย้อนกลับหน้ารับเงินไม่มีชื่อในรายการที่โปรแกรมอ่านหน้าจอใช้',
+ 'ให้เมนูที่ปิดอยู่บนมือถือเป็น inert คืนโฟกัสเมื่อปิดเมนู ตั้งชื่อปุ่ม “กลับไปใบแจ้งหนี้” ผูกป้ายชื่อกับช่องรับเงิน และกำหนดภาษาหน้าเว็บเป็นไทย',
+ 'ใช้งานผ่านแป้นพิมพ์ได้ต่อเนื่อง และระบุหน้าที่ของปุ่มได้']
+ ]]
+]
+const titles=['จุดตรวจ / ตำแหน่ง','สิ่งที่พบ','แนวทางที่เสนอ','ผลต่อผู้ใช้']
+for(const [group,rows] of groups){
+ const section=document.createElement('section')
+ section.innerHTML='<h3 class="'+(group.startsWith('ความเสี่ยง')?'high':'mid')+'">'+group+'</h3><table><thead><tr>'+titles.map(t=>'<th scope="col">'+t+'</th>').join('')+'</tr></thead><tbody></tbody></table>'
+ for(const [name,paths,...info] of rows){
+  const tr=section.querySelector('tbody').insertRow()
+  tr.insertCell().innerHTML='<b>'+name+'</b>'+paths.split('|').map(p=>'<code>'+p+'</code>').join('')
+  info.forEach((item,i)=>{const td=tr.insertCell();td.dataset.label=titles[i+1];td.textContent=item})
+ }
+ el('issues').append(section)
+}
+console.assert(groups.flatMap(g=>g[1]).length===10)
+console.assert(bills.filter(b=>matches(b,'','2','open')).length===4)
+console.assert(forecast('500',300000)[1].includes('2,500.00')&&forecast('3000',300000)[1].endsWith('ครบ')&&forecast('3000.01',300000)[0])
+render()
+</script>
+</html>

@@ -1,26 +1,43 @@
-import React, { useState, useEffect } from 'react';
+import { isAxiosError } from 'axios';
+import { focusInvalid } from '../lib/focusInvalid';
+import { Loading } from '../component/Loading';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, Trash2, Edit2, Users } from 'lucide-react';
 import { Button } from '../component/ui/button';
+import { Select } from '../component/ui/select';
+import type { Customer as CustomerData, CustomerType } from '../types';
 import { Input } from '../component/ui/input';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, ConfirmDialog } from '../component/dialog';
 import api from '../lib/axios';
 import { useToast } from '../context/ToastContext';
 
-interface Customer {
-  id: number;
-  fullName: string;
-  citizenId: string;
-  address: string;
-  phone: string;
-  carLicense: string;
-  createdAt: string;
-  updatedAt: string;
+const typeLabels: Record<CustomerType, string> = { GENERAL: 'ทั่วไป', TEACHER: 'อาจารย์' };
+const emptyCustomer = {
+  fullName: '', citizenId: '', address: '', phone: '', carLicense: '', customerType: 'GENERAL' as CustomerType,
+};
+
+interface Customer extends CustomerData {
+  monthlyContracts?: { roomId: number; contractStatus: string }[];
+  dailyBookings?: { roomId: number; bookingStatus: string }[];
 }
+
+// Rooms the customer currently occupies: active/notice monthly contracts or stayed daily bookings.
+const currentRooms = (customer: Customer) =>
+  [
+    ...new Set([
+      ...(customer.monthlyContracts ?? [])
+        .filter((c) => c.contractStatus === 'ACTIVE' || c.contractStatus === 'NOTICE')
+        .map((c) => c.roomId),
+      ...(customer.dailyBookings ?? [])
+        .filter((b) => b.bookingStatus === 'STAYED')
+        .map((b) => b.roomId),
+    ]),
+  ].sort((a, b) => a - b);
 
 export const CustomerManagement: React.FC = () => {
   const { addToast } = useToast();
   const [customers, setCustomers] = useState<Customer[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -29,24 +46,14 @@ export const CustomerManagement: React.FC = () => {
     isOpen: boolean;
     customerId: number | null;
   }>({ isOpen: false, customerId: null });
-  const [formData, setFormData] = useState({
-    fullName: '',
-    citizenId: '',
-    address: '',
-    phone: '',
-    carLicense: '',
-  });
+  const [formData, setFormData] = useState(emptyCustomer);
   const [formErrors, setFormErrors] = useState<{
     fullName?: string;
     citizenId?: string;
     phone?: string;
   }>({});
 
-  useEffect(() => {
-    fetchCustomers();
-  }, []);
-
-  const fetchCustomers = async () => {
+  const fetchCustomers = useCallback(async () => {
     try {
       setIsLoading(true);
       const { data } = await api.get('/customers');
@@ -57,18 +64,14 @@ export const CustomerManagement: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [addToast]);
+
+  useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
 
   const handleAdd = () => {
     setIsAddMode(true);
     setFormErrors({});
-    setFormData({
-      fullName: '',
-      citizenId: '',
-      address: '',
-      phone: '',
-      carLicense: '',
-    });
+    setFormData(emptyCustomer);
     setIsDialogOpen(true);
   };
 
@@ -78,10 +81,11 @@ export const CustomerManagement: React.FC = () => {
     setFormErrors({});
     setFormData({
       fullName: customer.fullName,
+      customerType: customer.customerType,
       citizenId: customer.citizenId,
-      address: customer.address,
+      address: customer.address ?? '',
       phone: customer.phone,
-      carLicense: customer.carLicense,
+      carLicense: customer.carLicense ?? '',
     });
     setIsDialogOpen(true);
   };
@@ -111,6 +115,7 @@ export const CustomerManagement: React.FC = () => {
 
   const handleSave = async () => {
     if (!validateForm()) {
+      focusInvalid();
       addToast('ข้อมูลไม่ครบหรือรูปแบบไม่ถูกต้อง กรุณาตรวจสอบช่องที่มีกรอบสีแดง', 'warning');
       return;
     }
@@ -127,10 +132,10 @@ export const CustomerManagement: React.FC = () => {
         setIsDialogOpen(false);
         fetchCustomers();
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error saving customer:', error);
 
-      const responseError = error?.response?.data;
+      const responseError = isAxiosError(error) && error.response?.data;
       const messageFromServer = responseError?.message || responseError?.error;
 
       addToast(messageFromServer || 'เกิดข้อผิดพลาดในการบันทึกข้อมูล', 'error');
@@ -149,21 +154,27 @@ export const CustomerManagement: React.FC = () => {
         fetchCustomers();
       } catch (error) {
         console.error('Error deleting customer:', error);
-        addToast('เกิดข้อผิดพลาดในการลบลูกค้า', 'error');
+        addToast((isAxiosError(error) && error.response?.data?.error) || 'เกิดข้อผิดพลาดในการลบลูกค้า', 'error');
       } finally {
         setConfirmData({ isOpen: false, customerId: null });
       }
     }
   };
 
-  const filteredCustomers = customers.filter((customer) => {
-    const searchLower = searchTerm.toLowerCase();
-    return (
-      customer.fullName.toLowerCase().includes(searchLower) ||
-      customer.citizenId.includes(searchLower) ||
-      customer.phone.includes(searchLower)
-    );
-  });
+  const filteredCustomers = customers
+    .map((customer) => ({ ...customer, rooms: currentRooms(customer) }))
+    .filter((customer) => {
+      const searchLower = searchTerm.toLowerCase();
+      return (
+        typeLabels[customer.customerType]?.includes(searchLower) ||
+        customer.fullName.toLowerCase().includes(searchLower) ||
+        customer.citizenId.includes(searchLower) ||
+        customer.phone.includes(searchLower) ||
+        customer.rooms.some((room) => String(room).includes(searchLower))
+      );
+    })
+    // Customers with a room first, by lowest room number; the rest keep API order.
+    .sort((a, b) => (a.rooms[0] ?? Infinity) - (b.rooms[0] ?? Infinity));
 
   return (
     <div className="space-y-6">
@@ -190,7 +201,7 @@ export const CustomerManagement: React.FC = () => {
       <div className="flex gap-4">
         <div className="flex-1">
           <Input
-            placeholder="ค้นหาจากชื่อ, เลขบัตรประชาชน, หรือเบอร์โทร..."
+            placeholder="ค้นหาห้อง ชื่อ ประเภทลูกค้า เลขบัตรประชาชน หรือเบอร์โทร"
             value={searchTerm}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchTerm(e.target.value)}
           />
@@ -198,44 +209,53 @@ export const CustomerManagement: React.FC = () => {
       </div>
 
       {isLoading ? (
-        <div className="text-center py-12 text-gray-500">กำลังโหลดข้อมูลลูกค้า...</div>
+        <Loading />
       ) : filteredCustomers.length > 0 ? (
-        <div className="bg-white rounded-lg shadow overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="bg-white rounded-3xl border border-slate-200 shadow-xl shadow-slate-200/50 overflow-hidden">
+          <div className="data-grid overflow-x-auto">
             <table className="w-full">
-              <thead className="bg-gray-50 border-b border-gray-200">
-                <tr>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">ชื่อลูกค้า</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">เลขบัตรประชาชน</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">เบอร์โทรศัพท์</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">ทะเบียนรถ</th>
-                  <th className="px-6 py-3 text-left text-sm font-semibold text-gray-700">ที่อยู่</th>
-                  <th className="px-6 py-3 text-center text-sm font-semibold text-gray-700">การจัดการ</th>
+              <thead>
+              <tr className="text-left border-b border-slate-50 bg-slate-50/20">
+                  <th className="px-4 py-4 text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">ห้อง</th>
+                  <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">ชื่อลูกค้า</th>
+                  <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">เลขบัตรประชาชน</th>
+                  <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">เบอร์โทรศัพท์</th>
+                  <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">ทะเบียนรถ</th>
+                  <th className="px-6 py-4 text-left text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">ที่อยู่</th>
+                  <th className="px-6 py-4 text-center text-[11px] font-bold text-slate-400 uppercase tracking-widest whitespace-nowrap">การจัดการ</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-200">
+              <tbody className="divide-y divide-slate-50">
                 {filteredCustomers.map((customer) => (
-                  <tr key={customer.id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-6 py-4 text-sm font-medium text-gray-900">{customer.fullName}</td>
-                    <td className="px-6 py-4 text-sm text-gray-600">{customer.citizenId}</td>
-                    <td className="px-6 py-4 text-sm text-gray-600">{customer.phone}</td>
-                    <td className="px-6 py-4 text-sm text-gray-600">{customer.carLicense}</td>
-                    <td className="px-6 py-4 text-sm text-gray-600 truncate">{customer.address}</td>
-                    <td className="px-6 py-4 text-center">
+                  <tr key={customer.id} className="hover:bg-slate-50 transition-colors">
+                    <td className="px-4 py-4 text-sm font-semibold text-gray-900 text-center whitespace-nowrap">
+                      {customer.rooms.length > 0 ? customer.rooms.join(', ') : <span className="text-gray-300">-</span>}
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium text-gray-900 whitespace-normal break-words">
+                      {customer.fullName}
+                      {customer.customerType === 'TEACHER' && (
+                        <span className="ml-2 rounded-full bg-indigo-50 px-2 py-1 text-xs text-indigo-800">อาจารย์</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{customer.citizenId}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{customer.phone}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600 whitespace-nowrap">{customer.carLicense}</td>
+                    <td className="px-6 py-4 text-sm text-gray-600 max-w-44 2xl:max-w-xs whitespace-normal break-words" title={customer.address}>{customer.address}</td>
+                    <td className="px-6 py-4 text-center whitespace-nowrap">
                       <div className="flex items-center justify-center gap-2">
                         <button
                           onClick={() => handleEdit(customer)}
-                          className="p-2 hover:bg-blue-100 rounded-lg transition-colors text-blue-600"
+                          className="px-3 py-1.5 flex items-center gap-1.5 text-sm hover:bg-blue-100 rounded-lg transition-colors text-blue-600"
                           title="แก้ไข"
                         >
-                          <Edit2 size={18} />
+                          <Edit2 size={16} /> แก้ไข
                         </button>
                         <button
                           onClick={() => handleDelete(customer.id)}
-                          className="p-2 hover:bg-red-100 rounded-lg transition-colors text-red-600"
+                          className="px-3 py-1.5 flex items-center gap-1.5 text-sm hover:bg-red-100 rounded-lg transition-colors text-red-600"
                           title="ลบ"
                         >
-                          <Trash2 size={18} />
+                          <Trash2 size={16} /> ลบ
                         </button>
                       </div>
                     </td>
@@ -253,7 +273,7 @@ export const CustomerManagement: React.FC = () => {
 
       {/* Add/Edit Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
               {isAddMode ? 'เพิ่มลูกค้า' : 'แก้ไขลูกค้า'}
@@ -261,6 +281,15 @@ export const CustomerManagement: React.FC = () => {
           </DialogHeader>
 
           <div className="space-y-4 py-4">
+            <div>
+              <label htmlFor="customer-type" className="text-sm font-medium">ประเภทลูกค้า</label>
+              <Select id="customer-type" value={formData.customerType}
+                onChange={e => setFormData({ ...formData, customerType: e.target.value as CustomerType })}>
+                {Object.entries(typeLabels).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </Select>
+            </div>
             <div>
               <label className="text-sm font-medium">ชื่อลูกค้า *</label>
               <Input
@@ -272,6 +301,7 @@ export const CustomerManagement: React.FC = () => {
                   }
                 }}
                 placeholder="เช่น ธนพล ใจดี"
+                aria-invalid={!!formErrors.fullName}
                 className={formErrors.fullName ? 'border-red-400 focus-visible:ring-red-400' : ''}
               />
               {formErrors.fullName && (
@@ -290,6 +320,7 @@ export const CustomerManagement: React.FC = () => {
                   }
                 }}
                 placeholder="เช่น 1234567890123"
+                aria-invalid={!!formErrors.citizenId}
                 className={formErrors.citizenId ? 'border-red-400 focus-visible:ring-red-400' : ''}
               />
               {formErrors.citizenId && (
@@ -308,6 +339,7 @@ export const CustomerManagement: React.FC = () => {
                   }
                 }}
                 placeholder="เช่น 0891234567"
+                aria-invalid={!!formErrors.phone}
                 className={formErrors.phone ? 'border-red-400 focus-visible:ring-red-400' : ''}
               />
               {formErrors.phone && (
@@ -340,7 +372,7 @@ export const CustomerManagement: React.FC = () => {
             </div>
 
             <div className="flex gap-3">
-              <Button onClick={handleSave} className="flex-1">
+              <Button aria-keyshortcuts="Control+s Meta+s" onClick={handleSave} className="flex-1">
                 บันทึก
               </Button>
               <Button 

@@ -1,3 +1,4 @@
+import { Loading } from '../../component/Loading';
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../../lib/axios";
@@ -17,6 +18,12 @@ import { Button } from "../../component/ui/button";
 import { useReactToPrint } from "react-to-print";
 import ContractPdf from "../../component/ContractPdf";
 import { useToast } from "../../context/ToastContext";
+
+const ALLOWED_TYPE_LABELS: Record<string, string> = {
+  MONTHLY: "รายเดือนเท่านั้น",
+  DAILY: "รายวันเท่านั้น",
+  FLEXIBLE: "ทั้งสองแบบ",
+};
 
 const ContractDetail = () => {
   const { contractId } = useParams();
@@ -92,12 +99,7 @@ const ContractDetail = () => {
       setIsProcessing(false);
     }
   };
-  if (loading)
-    return (
-      <div className="flex justify-center items-center h-64 animate-pulse text-slate-500">
-        กำลังโหลดข้อมูลสัญญา...
-      </div>
-    );
+  if (loading) return <Loading />;
   if (!contract)
     return (
       <div className="p-10 text-center text-red-500 bg-red-50 rounded-lg border border-red-100 m-6">
@@ -140,7 +142,7 @@ const ContractDetail = () => {
       style: "bg-orange-50 text-orange-700 border-orange-200",
     },
     CLOSED: {
-      label: "หมดสัญญาแล้ว",
+      label: "สิ้นสุดสัญญาแล้ว",
       style: "bg-slate-50 text-slate-700 border-slate-200",
     },
   };
@@ -184,6 +186,7 @@ const ContractDetail = () => {
         <div className="flex items-center gap-2 bg-slate-100/50 p-1.5 rounded-2xl border border-slate-200">
           {/* ปุ่มพิมพ์: ปรับให้ดูเบาลง เป็น Secondary Action */}
           <Button
+            aria-keyshortcuts="Control+p Meta+p" title="พิมพ์สัญญา (Ctrl+P)"
             onClick={() => handlePrint()}
             variant="ghost"
             className="flex items-center gap-2 px-4 py-2 text-slate-600 hover:text-indigo-600 hover:bg-white rounded-xl transition-all"
@@ -331,7 +334,7 @@ const ContractDetail = () => {
               <div className="flex justify-between text-sm">
                 <span className="text-slate-500">ประเภท</span>
                 <span className="font-medium text-slate-800">
-                  {room.allowedType}
+                  {ALLOWED_TYPE_LABELS[room.allowedType] ?? room.allowedType}
                 </span>
               </div>
             </div>
@@ -350,7 +353,7 @@ const ContractDetail = () => {
                 isTotal
               />
               <div className="pt-2 space-y-2 border-t border-slate-100">
-                <PriceRow label="เงินมัดจำ (Deposit)" amount={depositAmount} />
+                <PriceRow label="เงินประกันห้อง" amount={depositAmount} />
                 <PriceRow label="ค่าเช่าล่วงหน้า" amount={advancePayment} />
               </div>
               <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-100">
@@ -417,7 +420,7 @@ const PriceRow = ({
       className={`${isTotal ? "text-lg font-bold text-slate-900" : "text-slate-700 font-semibold text-sm"}`}
     >
       {amount?.toLocaleString()}{" "}
-      <span className="text-[10px] font-normal text-slate-400">THB</span>
+      <span className="text-[10px] font-normal text-slate-400">บาท</span>
     </span>
   </div>
 );

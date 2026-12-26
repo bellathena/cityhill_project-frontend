@@ -1,2 +1,70 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: Sarabun;
+  src: url('/fonts/sarabun/sarabun-thai-400-normal.woff2') format('woff2');
+  unicode-range: U+0E00-0E7F;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Sarabun;
+  src: url('/fonts/sarabun/sarabun-thai-700-normal.woff2') format('woff2');
+  unicode-range: U+0E00-0E7F;
+  font-weight: 700;
+  font-display: swap;
+}
+
+@media screen and (min-width: 768px) {
+  body { font-family: Sarabun, system-ui, sans-serif; }
+  main, [role="dialog"] { line-height: 1.6; }
+  main :is(input, select, textarea), [role="dialog"] :is(input, select, textarea) { font-size: 1rem; }
+  main :is(.text-xs, .text-\[11px\]), [role="dialog"] .text-xs { font-size: .875rem; line-height: 1.5; }
+  .data-grid {
+    overflow: auto;
+    max-height: min(65vh, calc(100vh - 15rem));
+    scroll-padding-block: 5rem 3rem;
+    scrollbar-gutter: stable;
+  }
+  .report-editor { display: flex; flex-direction: column; height: 100%; }
+  .report-editor > :not(.data-grid) { flex-shrink: 0; }
+  .report-editor .data-grid:has(tbody tr:nth-child(4)) { min-height: 14rem; }
+  .data-grid table { font-size: .9375rem; font-variant-numeric: tabular-nums; }
+  .data-grid thead {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--color-slate-100);
+    box-shadow: 0 1px var(--color-slate-200);
+  }
+  .data-grid thead th {
+    padding: .75rem 1rem;
+    color: var(--color-slate-700);
+    font-size: .9375rem;
+    line-height: 1.5;
+    font-weight: 700;
+    letter-spacing: normal;
+    white-space: nowrap;
+  }
+  .data-grid tbody td:not(:has(input, select)) { padding: .75rem 1rem; }
+  @media (max-width: 1535px) {
+    .data-grid thead th, .data-grid tbody td:not(:has(input, select)), .data-grid tfoot td { padding-inline: .625rem; }
+    .data-grid td:has(label input) { padding-inline: .375rem; }
+  }
+  .data-grid tbody tr { border-bottom: 1px solid var(--color-slate-100); }
+  .data-grid tbody tr:is(:hover, :focus-within) { background-color: var(--color-blue-50); }
+  nav [aria-current="page"] { box-shadow: inset 4px 0 var(--color-sky-400); }
+  nav [aria-current="page"] span { font-weight: 700; }
+}
+
+:is(input, select, textarea, button)[aria-invalid="true"] {
+  border-color: var(--color-red-600);
+  outline: 2px solid var(--color-red-500);
+  outline-offset: 1px;
+  background-color: var(--color-red-50);
+}
+button:disabled { cursor: not-allowed; opacity: .6; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--color-sky-500); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  button, nav *, aside { transition: none !important; }
+}

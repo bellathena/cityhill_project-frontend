@@ -1,3 +1,5 @@
+import { focusInvalid } from '../lib/focusInvalid';
+import { Loading } from '../component/Loading';
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit2, Trash2, Grid3x3 } from 'lucide-react';
 import { Button } from '../component/ui/button';
@@ -20,14 +22,14 @@ interface RoomType {
 export const RoomTypes: React.FC = () => {
   const { addToast } = useToast();
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [isAddMode, setIsAddMode] = useState(false);
   const [selectedType, setSelectedType] = useState<RoomType | null>(null);
   const [formData, setFormData] = useState({
     typeName: '',
-    baseDailyRate: '',
-    baseMonthlyRate: '',
+    baseDailyRate: '0',
+    baseMonthlyRate: '0',
     description: '',
   });
   const [formErrors, setFormErrors] = useState<{
@@ -70,8 +72,8 @@ export const RoomTypes: React.FC = () => {
     setFormErrors({});
     setFormData({
       typeName: '',
-      baseDailyRate: '',
-      baseMonthlyRate: '',
+      baseDailyRate: '0',
+      baseMonthlyRate: '0',
       description: '',
     });
     setIsDialogOpen(true);
@@ -126,6 +128,7 @@ export const RoomTypes: React.FC = () => {
 
   const handleSave = async () => {
     if (!validateForm()) {
+      focusInvalid();
       addToast('ข้อมูลไม่ครบหรือรูปแบบไม่ถูกต้อง กรุณาตรวจสอบช่องที่มีกรอบสีแดง', 'warning');
       return;
     }
@@ -231,9 +234,7 @@ export const RoomTypes: React.FC = () => {
       </div>
 
       {isLoading && (
-        <div className="bg-white rounded-xl border border-gray-100 text-center py-12 text-gray-500">
-          กำลังโหลดข้อมูล...
-        </div>
+        <Loading />
       )}
 
       {/* Room Types Grid */}
@@ -249,15 +250,15 @@ export const RoomTypes: React.FC = () => {
                 <div className="flex gap-2">
                   <button
                     onClick={() => handleEdit(type)}
-                    className="p-2 hover:bg-sky-50 rounded-lg border border-transparent hover:border-sky-100"
+                    className="px-3 py-1.5 flex items-center gap-1.5 text-sm text-sky-700 hover:bg-sky-50 rounded-lg border border-transparent hover:border-sky-100"
                   >
-                    <Edit2 size={16} className="text-sky-700" />
+                    <Edit2 size={16} /> แก้ไข
                   </button>
                   <button
                     onClick={() => handleDelete(type.id)}
-                    className="p-2 hover:bg-red-50 rounded-lg border border-transparent hover:border-red-100"
+                    className="px-3 py-1.5 flex items-center gap-1.5 text-sm text-red-600 hover:bg-red-50 rounded-lg border border-transparent hover:border-red-100"
                   >
-                    <Trash2 size={16} className="text-red-600" />
+                    <Trash2 size={16} /> ลบ
                   </button>
                 </div>
               </div>
@@ -313,6 +314,7 @@ export const RoomTypes: React.FC = () => {
                   }
                 }}
                 placeholder="เช่น ห้องพัดลม, ห้องแอร์"
+                aria-invalid={!!formErrors.typeName}
                 className={formErrors.typeName ? 'border-red-400 focus-visible:ring-red-400' : ''}
               />
               {formErrors.typeName && (
@@ -342,6 +344,7 @@ export const RoomTypes: React.FC = () => {
                     }
                   }}
                   placeholder="กรอกค่าเช่ารายวัน"
+                  aria-invalid={!!formErrors.baseDailyRate}
                   className={formErrors.baseDailyRate ? 'border-red-400 focus-visible:ring-red-400' : ''}
                 />
                 {formErrors.baseDailyRate && (
@@ -361,6 +364,7 @@ export const RoomTypes: React.FC = () => {
                     }
                   }}
                   placeholder="กรอกค่าเช่ารายเดือน"
+                  aria-invalid={!!formErrors.baseMonthlyRate}
                   className={formErrors.baseMonthlyRate ? 'border-red-400 focus-visible:ring-red-400' : ''}
                 />
                 {formErrors.baseMonthlyRate && (
@@ -369,7 +373,7 @@ export const RoomTypes: React.FC = () => {
               </div>
             </div>
 
-            <Button onClick={handleSave} className="w-full" >
+            <Button aria-keyshortcuts="Control+s Meta+s" onClick={handleSave} className="w-full" >
               บันทึก
             </Button>
           </div>

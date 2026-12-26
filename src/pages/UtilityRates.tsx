@@ -1,3 +1,5 @@
+import { focusInvalid } from '../lib/focusInvalid';
+import { Loading } from '../component/Loading';
 import React, { useState, useEffect } from "react";
 import {
   Plus,
@@ -27,6 +29,7 @@ interface Utility {
   id: number;
   uType: string;
   ratePerUnit: number;
+  useMeter: boolean;
 }
 
 const ICON_OPTIONS = [
@@ -199,9 +202,12 @@ const IconPicker = ({
 
 export const UtilityRates: React.FC = () => {
   const { addToast } = useToast();
+  const [showErrors, setShowErrors] = useState(false);
   const [utilities, setUtilities] = useState<Utility[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [editMeter, setEditMeter] = useState(false);
+  const [newMeter, setNewMeter] = useState(false);
   const [editRate, setEditRate] = useState("");
   const [showAddForm, setShowAddForm] = useState(false);
   const [newType, setNewType] = useState("");
@@ -234,6 +240,7 @@ export const UtilityRates: React.FC = () => {
   const handleSaveRate = async (id: number) => {
     try {
       await api.put(`/utilities/${id}`, {
+        useMeter: editMeter,
         ratePerUnit: parseFloat(editRate) || 0,
       });
       const updated = { ...loadIconOverrides(), [id]: editIconKey };
@@ -249,12 +256,15 @@ export const UtilityRates: React.FC = () => {
 
   const handleAdd = async () => {
     if (!newType.trim() || !newRate.trim()) {
+      setShowErrors(true);
+      focusInvalid();
       addToast("กรุณากรอกชื่อและอัตรา", "warning");
       return;
     }
     try {
       await api.post("/utilities", {
         uType: newType.trim(),
+        useMeter: newMeter,
         ratePerUnit: parseFloat(newRate) || 0,
       });
       addToast("เพิ่มค่าบริการสำเร็จ", "success");
@@ -269,6 +279,7 @@ export const UtilityRates: React.FC = () => {
         setIconOverrides(updated);
       }
       setNewType("");
+      setNewMeter(false);
       setNewRate("");
       setNewIconKey("wrench");
       setShowAddForm(false);
@@ -283,8 +294,8 @@ export const UtilityRates: React.FC = () => {
       await api.delete(`/utilities/${confirmData.id}`);
       addToast("ลบสำเร็จ", "success");
       fetchUtilities();
-    } catch {
-      addToast("ไม่สามารถลบได้", "error");
+    } catch (err: any) {
+      addToast(err.response?.data?.error || "ไม่สามารถลบได้", "error");
     } finally {
       setConfirmData({ isOpen: false, id: null });
     }
@@ -310,8 +321,10 @@ export const UtilityRates: React.FC = () => {
           </div>
           <Button
             onClick={() => {
+              setShowErrors(false);
               setShowAddForm(true);
               setNewType("");
+              setNewMeter(false);
               setNewRate("");
               setNewIconKey("wrench");
             }}
@@ -329,10 +342,7 @@ export const UtilityRates: React.FC = () => {
       </div>
 
       {isLoading ? (
-        <div className="flex flex-col items-center justify-center py-20 gap-3 text-gray-400">
-          <div className="w-8 h-8 border-2 border-indigo-300 border-t-indigo-600 rounded-full animate-spin" />
-          <span className="text-sm">กำลังโหลดข้อมูล...</span>
-        </div>
+        <Loading />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {utilities.map((u) => {
@@ -361,7 +371,7 @@ export const UtilityRates: React.FC = () => {
                       <span
                         className={`text-xs px-2 py-0.5 rounded-full border ${theme.badge} font-medium`}
                       >
-                        อัตราต่อหน่วย
+                        {u.useMeter ? "จดเลขมิเตอร์" : "กรอกจำนวนหน่วย"}
                       </span>
                     </div>
                   </div>
@@ -371,23 +381,24 @@ export const UtilityRates: React.FC = () => {
                         onClick={() => {
                           setEditingId(u.id);
                           setEditRate(u.ratePerUnit.toString());
+                          setEditMeter(u.useMeter);
                           setEditIconKey(
                             iconOverrides[u.id] ?? getAutoIconKey(u.uType),
                           );
                         }}
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                        className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-xs text-gray-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
                         title="แก้ไข"
                       >
-                        <Edit2 size={15} />
+                        <Edit2 size={15} /> แก้ไข
                       </button>
                       <button
                         onClick={() =>
                           setConfirmData({ isOpen: true, id: u.id })
                         }
-                        className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-red-500 hover:bg-red-50 transition-colors"
+                        className="h-8 px-2.5 rounded-lg flex items-center gap-1.5 text-xs text-gray-500 hover:text-red-500 hover:bg-red-50 transition-colors"
                         title="ลบ"
                       >
-                        <Trash2 size={15} />
+                        <Trash2 size={15} /> ลบ
                       </button>
                     </div>
                   )}
@@ -424,8 +435,13 @@ export const UtilityRates: React.FC = () => {
                           บาท
                         </span>
                       </div>
+                      <label className="flex items-center gap-2 text-sm text-gray-700">
+                        <input type="checkbox" checked={editMeter} onChange={(e) => setEditMeter(e.target.checked)} />
+                        จดเลขมิเตอร์สำหรับรายการใหม่
+                      </label>
                       <div className="flex gap-2 pt-1">
                         <Button
+                          aria-keyshortcuts={showAddForm ? undefined : "Control+s Meta+s"}
                           onClick={() => handleSaveRate(u.id)}
                           size="sm"
                           className="flex-1 flex items-center justify-center gap-1.5"
@@ -487,7 +503,7 @@ export const UtilityRates: React.FC = () => {
                   </label>
                   <Input
                     placeholder="เช่น ไฟฟ้า, น้ำประปา"
-                    value={newType}
+                    aria-invalid={showErrors && !newType.trim()} value={newType}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                       setNewType(e.target.value)
                     }
@@ -503,15 +519,20 @@ export const UtilityRates: React.FC = () => {
                     type="number"
                     step="0.01"
                     placeholder="0.00"
-                    value={newRate}
+                    aria-invalid={showErrors && !newRate.trim()} value={newRate}
                     onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                       setNewRate(e.target.value)
                     }
                     className="bg-gray-50"
                   />
                 </div>
+                <label className="flex items-center gap-2 text-sm text-gray-700">
+                  <input type="checkbox" checked={newMeter} onChange={(e) => setNewMeter(e.target.checked)} />
+                  จดเลขมิเตอร์สำหรับรายการใหม่
+                </label>
                 <div className="flex gap-2 pt-1">
                   <Button
+                    aria-keyshortcuts={editingId === null ? "Control+s Meta+s" : undefined}
                     onClick={handleAdd}
                     className="flex-1 flex items-center justify-center gap-1.5"
                   >

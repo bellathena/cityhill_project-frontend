@@ -1,3 +1,5 @@
+import type { teacherStatement } from './teacherStatement';
+
 export const THAI_MONTHS = [
   'มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน',
   'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม',
@@ -16,7 +18,7 @@ export interface Invoice {
   waterUnits: number;
   waterAmount: number;
   otherAmount: number;
-  otherItems?: { name: string; amount: number }[];
+  otherItems?: { name: string; units: number; amount: number }[];
   total: number;
   status: 'PENDING' | 'PAID';
   createdAt: string;
@@ -43,25 +45,33 @@ function toThaiWords(n: number): string {
   return result;
 }
 
+export function escapeText(value: string): string {
+  return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+export function fmtNum(n: number): string {
+  return n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function amountWords(total: number): string {
+  const satang = Math.round(total * 100);
+  const baht = Math.floor(satang / 100);
+  return (baht === 0 ? 'ศูนย์' : toThaiWords(baht)) + 'บาท' +
+    (satang % 100 ? toThaiWords(satang % 100) + 'สตางค์' : 'ถ้วน');
+}
+
 function buildInvoicePage(inv: Invoice): string {
-  const fmtNum = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const fmtInt = (n: number) => Number(n).toLocaleString('th-TH');
-
-  const intPart = Math.floor(inv.total);
-  const decPart = Math.round((inv.total - intPart) * 100);
-  const totalWords =
-    (intPart === 0 ? 'ศูนย์' : toThaiWords(intPart)) + 'บาท' +
-    (decPart > 0 ? toThaiWords(decPart) + 'สตางค์' : 'ถ้วน');
-
+  const fmtUnits = (n: number) => Number(n).toLocaleString('th-TH');
   const dateStr = new Date(inv.createdAt).toLocaleDateString('th-TH', {
     day: 'numeric', month: 'long', year: 'numeric',
   });
 
-  const otherRows = inv.otherItems && inv.otherItems.length > 0
-    ? inv.otherItems
-      .map((item) => `<div class="item-row"><span class="item-label">${item.name}</span><span class="item-amount">${fmtNum(item.amount)}</span><span class="item-unit">บาท</span></div>`)
-      .join('')
-    : '';
+  const items = [
+    { name: 'ค่าเช่าห้องรวมเฟอร์นิเจอร์', units: null, amount: inv.rent },
+    { name: 'ค่าไฟฟ้า', units: inv.electricityUnits, amount: inv.electricityAmount },
+    { name: 'ค่าน้ำ', units: inv.waterUnits, amount: inv.waterAmount },
+    ...(inv.otherItems ?? []),
+  ];
 
   return `
 <div class="page">
@@ -70,104 +80,256 @@ function buildInvoicePage(inv: Invoice): string {
 
   <div class="top-right">
     <div class="top-right-block">
-      หมายเลขห้อง&nbsp;<span class="uline">&nbsp;${inv.roomNumber}&nbsp;</span><br/>
+      หมายเลขห้อง&nbsp;<span class="uline">&nbsp;${escapeText(inv.roomNumber)}&nbsp;</span><br/>
       วันที่&nbsp;<span class="uline">&nbsp;${dateStr}&nbsp;</span>
     </div>
   </div>
 
   <div class="customer-row">
-    <span class="uline">&nbsp;${inv.customerName}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span>
+    ผู้เช่า <span class="uline">${escapeText(inv.customerName)}</span>
   </div>
 
-  <div class="section-header">รายการประจำเดือน ${THAI_MONTHS[inv.month]} ${inv.year}</div>
-
-  <div class="item-row">
-    <span class="item-label">ค่าเช่าห้องรวมเฟอร์นิเจอร์</span>
-    <span class="item-amount">${fmtNum(inv.rent)}</span>
-    <span class="item-unit">บาท</span>
-  </div>
-  <div class="item-row">
-    <span class="item-label">ค่าไฟฟ้า&nbsp;(${fmtInt(inv.electricityUnits)}&nbsp;หน่วย)</span>
-    <span class="item-amount">${fmtNum(inv.electricityAmount)}</span>
-    <span class="item-unit">บาท</span>
-  </div>
-  <div class="item-row">
-    <span class="item-label">ค่าน้ำ&nbsp;(${fmtInt(inv.waterUnits)}&nbsp;หน่วย)</span>
-    <span class="item-amount">${fmtNum(inv.waterAmount)}</span>
-    <span class="item-unit">บาท</span>
-  </div>
-  ${otherRows}
-
-  <div class="total-section">
-    <span class="total-label">รวม</span>
-    <span class="total-line">${fmtNum(inv.total)}</span>
-    <span class="total-unit">บาท</span>
-  </div>
+  <table class="charges">
+    <caption>รายการประจำเดือน ${THAI_MONTHS[inv.month]} ${inv.year}</caption>
+    <colgroup><col/><col style="width:23%"/><col style="width:30%"/></colgroup>
+    <thead>
+      <tr><th scope="col">รายการ</th><th scope="col">จำนวนหน่วย</th><th scope="col">จำนวนเงิน (บาท)</th></tr>
+    </thead>
+    <tbody>
+      ${items.map(item => `
+      <tr>
+        <th scope="row">${escapeText(item.name)}</th>
+        <td>${item.units == null ? '—' : fmtUnits(item.units)}</td>
+        <td>${fmtNum(item.amount)}</td>
+      </tr>`).join('')}
+    </tbody>
+    <tfoot>
+      <tr><th scope="row" colspan="2">ยอดรวมทั้งสิ้น (บาท)</th><td>${fmtNum(inv.total)}</td></tr>
+    </tfoot>
+  </table>
 
   <div class="words-row">
-    (&nbsp;<span class="words-inner">${totalWords}</span>&nbsp;)
+    (&nbsp;<span class="words-inner">${amountWords(inv.total)}</span>&nbsp;)
   </div>
 
   <div class="sig-section">
     <div class="sig-block">
       ลงชื่อ&nbsp;<span class="sig-line"></span><br/>
-      <span style="font-size:13px">ผู้แจ้ง</span>
+      ผู้แจ้ง
     </div>
   </div>
 
   <div class="notes">
-    <strong>หมายเหตุ</strong>&nbsp;1.กรุณาโอนเงินเข้าบัญชี &ldquo;นายณรงค์ชัย  เลาหวิริยานนท์&rdquo; ธนาคารกรุงเทพ เลขที่บัญชี 420-006181-2<br/>
-    &emsp;&emsp;&emsp;&emsp;&emsp;2.แจ้งหลักฐานการโอนเงินผ่าน Line:@0630827638<br/>
-    &emsp;&emsp;&emsp;&emsp;&emsp;3.ค่าเช่าชำระไม่เกินวันที่ห้าของเดือนเกินกำหนดปรับวันละ 100 บาท
+    <strong>หมายเหตุ</strong>
+    <ol>
+      <li>กรุณาโอนเงินเข้าบัญชี &ldquo;นายณรงค์ชัย  เลาหวิริยานนท์&rdquo; ธนาคารกรุงเทพ เลขที่บัญชี 420-006181-2</li>
+      <li>แจ้งหลักฐานการโอนเงินผ่าน Line:@0630827638</li>
+      <li>ค่าเช่าชำระไม่เกินวันที่ห้าของเดือนเกินกำหนดปรับวันละ 100 บาท</li>
+    </ol>
   </div>
 </div>`;
 }
 
 const printStyles = `
+  @page{size:A4 portrait;margin:15mm}
+  @font-face{font-family:Sarabun;src:url('/fonts/sarabun/sarabun-latin-400-normal.woff2') format('woff2')}
+  @font-face{font-family:Sarabun;src:url('/fonts/sarabun/sarabun-latin-700-normal.woff2') format('woff2');font-weight:700}
+  @font-face{font-family:Sarabun;src:url('/fonts/sarabun/sarabun-thai-400-normal.woff2') format('woff2');unicode-range:U+0E00-0E7F}
+  @font-face{font-family:Sarabun;src:url('/fonts/sarabun/sarabun-thai-700-normal.woff2') format('woff2');font-weight:700;unicode-range:U+0E00-0E7F}
   *{margin:0;padding:0;box-sizing:border-box}
-  body{font-family:'Sarabun','TH Sarabun New',Arial,sans-serif;background:#fff;font-size:15px;color:#000}
-  .page{width:680px;min-height:960px;margin:20px auto;border:2px solid #000;padding:32px 40px 28px}
-  .title-main{text-align:center;font-weight:bold;font-size:17px;letter-spacing:2px;margin-bottom:4px}
-  .title-sub{text-align:center;font-size:20px;margin-bottom:18px}
-  .top-right{display:flex;justify-content:flex-end;margin-bottom:6px}
-  .top-right-block{font-size:14px;line-height:2}
-  .uline{display:inline-block;border-bottom:1px solid #000;min-width:130px;text-align:center}
-  .customer-row{font-size:14px;margin-bottom:18px}
-  .customer-row .uline{min-width:320px}
-  .section-header{text-align:center;font-size:15px;font-weight:bold;margin-bottom:14px}
-  .item-row{display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:12px;font-size:14px}
-  .item-label{white-space:nowrap;flex:1}
-  .item-amount{min-width:90px;text-align:right;font-size:14px;margin-left:16px}
-  .item-unit{margin-left:4px;white-space:nowrap}
-  .total-section{display:flex;justify-content:flex-end;align-items:flex-end;margin:18px 0 10px;font-size:14px;font-weight:bold}
-  .total-label{margin-right:8px}
-  .total-line{border-bottom:1px solid #000;min-width:120px;text-align:right;padding-bottom:1px}
-  .total-unit{margin-left:4px}
-  .words-row{text-align:center;font-size:14px;margin:10px 0 24px;line-height:2}
+  body{font:18px/1.5 Sarabun,'TH Sarabun New',Arial,sans-serif;background:#fff;color:#000}
+  .page{position:relative;width:180mm;min-height:266mm;margin:20px auto;border:1.5px solid #000;padding:8mm;display:flex;flex-direction:column}
+  .receipt-label{position:absolute;top:8mm;right:8mm;border:1px solid #555;padding:3px 12px;font-size:16px;font-weight:bold}
+  .watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);white-space:nowrap;font-size:48px;font-weight:bold;color:#000;opacity:.14;pointer-events:none;print-color-adjust:exact}
+  .receipt-info{display:grid;grid-template-columns:1fr auto;gap:8px 20px;margin:24px 0 32px;overflow-wrap:anywhere}
+  .receipt-info :nth-child(even){text-align:right}
+  .receipt-signature{margin-top:28mm}
+  .title-main{text-align:center;font-weight:bold;font-size:22px;letter-spacing:2px}
+  .title-sub{text-align:center;font-size:26px;font-weight:bold;margin-bottom:14px}
+  .top-right{display:flex;justify-content:flex-end;margin-bottom:8px}
+  .top-right-block{line-height:1.9}
+  .uline{display:inline-block;border-bottom:1px solid #555;min-width:180px;text-align:center}
+  .customer-row{margin-bottom:20px}
+  .customer-row .uline{min-width:320px;max-width:90%;overflow-wrap:anywhere}
+  .charges{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+  .charges caption{font-weight:bold;margin-bottom:12px}
+  .charges tr{break-inside:avoid}
+  .charges th,.charges td{border:1px solid #888;padding:10px 12px;text-align:right;overflow-wrap:anywhere}
+  .charges thead th{font-size:17px;background:#f2f2f2;border-bottom:1.5px solid #333}
+  .charges thead th:first-child,.charges tbody th{text-align:left}
+  .charges tbody th{font-weight:normal}
+  .charges tfoot th,.charges tfoot td{border-top:2px solid #333;font-weight:bold;font-size:22px;padding-block:10px}
+  .words-row{text-align:center;font-size:17px;margin:12px 0 24px;line-height:1.7}
   .words-inner{display:inline-block;border-bottom:1px solid #000;min-width:340px;text-align:center;padding:0 8px}
-  .sig-section{display:flex;justify-content:flex-end;font-size:14px;line-height:2.2}
+  .sig-section{display:flex;justify-content:flex-end;font-size:16px;line-height:2;margin:12px 0 24px}
   .sig-block{text-align:center}
   .sig-line{display:inline-block;border-bottom:1px solid #000;min-width:180px}
-  .notes{margin-top:24px;font-size:12.5px;line-height:1.9;border-top:1px solid #888;padding-top:10px}
-  @media print{@page{margin:0}body{margin:12mm}.page{margin:0 auto;border:2px solid #000;page-break-after:always;width:100%}.page:last-child{page-break-after:avoid}}
+  .notes{margin-top:auto;font-size:15px;line-height:1.65;border-top:1px solid #888;padding-top:10px;break-inside:avoid}
+  .notes ol{padding-left:1.6em}
+  .statement{width:180mm;margin:auto;font:16px/1.5 'TH Sarabun New','Angsana New',Sarabun,serif}
+  .statement h1{text-align:center;font-size:20px}
+  .statement header{line-height:2;margin:2mm 0 5mm;break-inside:avoid;break-after:avoid}
+  .statement-info{display:grid;grid-template-columns:54% 46%;overflow-wrap:anywhere}
+  /* Draw each grid line once without relying on collapsed borders in print. */
+  .statement table{width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed;text-align:center;font-variant-numeric:tabular-nums}
+  .statement th,.statement td{border-right:1px solid #000;border-bottom:1px solid #000;padding:5px 8px;overflow-wrap:anywhere}
+  .statement tr>:first-child{border-left:1px solid #000}
+  .statement thead th{border-top:1px solid #000}
+  .statement thead{display:table-header-group}
+  .statement tr,.statement tbody:last-child{break-inside:avoid}
+  .statement td:nth-child(2){text-align:left;word-spacing:1em}
+  .statement td:last-child{text-align:right}
+  .statement .net-total{font-weight:bold}
+  .statement .signatures{display:flex;justify-content:center;gap:25mm;padding-top:13mm;line-height:2;text-align:center;break-before:avoid;break-inside:avoid}
+  @page statement{size:A4 portrait;margin:0}
+  @media print{
+    /* Keep the margins inside each sheet so the browser has no space for its URL and title. */
+    .statement{page:statement;padding:15mm 0;box-decoration-break:clone}
+    .page{margin:0 auto;break-inside:avoid}
+    .page + .page{break-before:page}
+  }
 `;
 
-export function printInvoice(inv: Invoice): void {
+export function printPages(title: string, pages: string, preview = false): boolean {
   const win = window.open('', '_blank', 'width=860,height=1100');
-  if (!win) return;
+  if (!win) return false;
   win.document.write(`<!DOCTYPE html>
-<html lang="th"><head><meta charset="UTF-8"/><title>ใบแจ้งหนี้ ห้อง ${inv.roomNumber}</title><style>${printStyles}</style></head>
-<body>${buildInvoicePage(inv)}<script>window.onload=function(){window.print();}<\/script></body></html>`);
+<html lang="th"><head><meta charset="UTF-8"/><title>${escapeText(title)}</title><style>${printStyles}</style></head>
+<body>${pages}</body></html>`);
   win.document.close();
+  if (preview) {
+    const button = win.document.createElement('button');
+    button.textContent = 'พิมพ์ / บันทึก PDF';
+    button.style.cssText = 'display:block;margin:16px auto;padding:8px 20px;font:inherit;cursor:pointer';
+    button.onclick = () => win.print();
+    win.document.body.prepend(button);
+    return true;
+  }
+  const sheets = Array.from(win.document.querySelectorAll<HTMLElement>('.page'));
+  // Measure after layout and font loading so long invoices fit the printable A4 height.
+  const pageHeight = sheets.length ? parseFloat(win.getComputedStyle(sheets[0]).minHeight) : 0;
+  win.document.fonts.ready.then(() => {
+    if (win.closed) return;
+    const heights = sheets.map(sheet => sheet.getBoundingClientRect().height);
+    sheets.forEach((sheet, i) => {
+      if (heights[i] > pageHeight + 1) sheet.style.zoom = String(pageHeight / heights[i]);
+    });
+    win.print();
+  });
+  return true;
+}
+
+export function printInvoice(inv: Invoice): void {
+  printPages(`ใบแจ้งหนี้ ห้อง ${inv.roomNumber}`, buildInvoicePage(inv));
 }
 
 export function printAllInvoices(invoices: Invoice[]): void {
-  if (invoices.length === 0) return;
-  const win = window.open('', '_blank', 'width=860,height=1100');
-  if (!win) return;
-  const pages = invoices.map(buildInvoicePage).join('');
-  win.document.write(`<!DOCTYPE html>
-<html lang="th"><head><meta charset="UTF-8"/><title>ใบแจ้งหนี้ทั้งหมด</title><style>${printStyles}</style></head>
-<body>${pages}<script>window.onload=function(){window.print();}<\/script></body></html>`);
-  win.document.close();
+  if (invoices.length) printPages('ใบแจ้งหนี้ทั้งหมด', invoices.map(buildInvoicePage).join(''));
+}
+
+export interface ReceiptInvoice {
+  id: number;
+  invoiceDate: string;
+  paymentStatus: string;
+  grandTotal: number | string;
+  monthlyContract?: { roomId: number; customer?: { fullName: string } };
+  payments?: { id: number; amountPaid: number; paymentMethod: string; paymentDate: string }[];
+}
+
+export function paymentMethodLabel(method: string): string {
+  switch (method) {
+    case 'CASH': return 'เงินสด';
+    case 'TRANSFER': return 'โอนเงิน';
+    case 'CREDIT_CARD': return 'บัตรเครดิต';
+    default: return 'ไม่ระบุ';
+  }
+}
+
+export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolean {
+  const payment = invoice.payments?.find(p => p.id === paymentId);
+  if (invoice.paymentStatus !== 'PAID' || !payment) return false;
+  const amount = Number(payment.amountPaid);
+  if (amount === 0 && (!/^0+(\.0+)?$/.test(String(invoice.grandTotal)) ||
+      !/^0+(\.0+)?$/.test(String(payment.amountPaid)) || invoice.payments?.length !== 1)) return false;
+  const paidAt = new Date(payment.paymentDate);
+  if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(paidAt.getTime())) return false;
+
+  const date = paidAt.toLocaleDateString('th-TH', {
+    timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric',
+  });
+  const period = new Date(invoice.invoiceDate).toLocaleDateString('th-TH', {
+    timeZone: 'Asia/Bangkok', month: 'long', year: 'numeric',
+  });
+  const number = `RC-${payment.id}`;
+  const contract = invoice.monthlyContract;
+  const page = (copy: boolean) => `
+<div class="page">
+  <div class="receipt-label">${copy ? 'สำเนา' : 'ต้นฉบับ'}</div>
+  ${copy ? '<div class="watermark">ใบเสร็จฉบับนี้เป็นสำเนา</div>' : ''}
+  <div class="title-main">CITYHILL APARTMENT</div>
+  <div class="title-sub">ใบเสร็จรับเงิน</div>
+  <div class="receipt-info">
+    <div>เลขที่ใบเสร็จ <strong>${escapeText(number)}</strong></div>
+    <div>วันที่รับเงิน ${date}</div>
+    <div>ได้รับเงินจาก <strong>${escapeText(contract?.customer?.fullName ?? '—')}</strong></div>
+    <div>ห้อง ${escapeText(String(contract?.roomId ?? '—'))}</div>
+  </div>
+  <table class="charges">
+    <colgroup><col/><col style="width:25%"/><col style="width:31%"/></colgroup>
+    <thead><tr><th scope="col">รายการ</th><th scope="col">วิธีชำระ</th><th scope="col">จำนวนเงิน (บาท)</th></tr></thead>
+    <tbody><tr>
+      <th scope="row">ชำระตามใบแจ้งหนี้ #${escapeText(String(invoice.id))}<br/>ประจำเดือน ${period}</th>
+      <td>${paymentMethodLabel(payment.paymentMethod)}</td>
+      <td>${fmtNum(amount)}</td>
+    </tr></tbody>
+    <tfoot><tr><th scope="row" colspan="2">ยอดรับเงิน (บาท)</th><td>${fmtNum(amount)}</td></tr></tfoot>
+  </table>
+  <div class="words-row">(<span class="words-inner">${amountWords(amount)}</span>)</div>
+  <div class="sig-section receipt-signature">
+    <div class="sig-block">ลงชื่อ <span class="sig-line"></span><br/>ผู้รับเงิน</div>
+  </div>
+</div>`;
+  return printPages(`ใบเสร็จรับเงิน ${number}`, page(false) + page(true));
+}
+
+export function printStatement(number: string, date: string, period: string,
+  { rows, total }: Pick<ReturnType<typeof teacherStatement>, 'rows' | 'total'>): boolean {
+  const issued = new Date(date).toLocaleDateString('th-TH', {
+    timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric',
+  });
+  const items = rows.map((row, i) => `<tr><td>${i + 1}</td><td>${escapeText(row.name)}</td>
+    <td>${row.room}</td><td>${fmtNum(row.balance / 100)}</td></tr>`);
+  const last = items.pop();
+  return printPages(`ใบวางบิล ${number}`, `
+    <main class="statement">
+      <h1>ใบวางบิล</h1>
+      <header>
+        <div class="statement-info">
+          <div><strong>ซิตี้ฮิลล์อพาร์ทเมนท์</strong><br/>
+            (นายชัยวัฒน์ เลาหวิริยานนท์)<br/>
+            เลขที่ 300 ถ.ประชายินดี ต.หาดใหญ่ อ.หาดใหญ่<br/>
+            จ.สงขลา 90110 โทร 063-0827638</div>
+          <div><strong>เลขที่ ${escapeText(number)}<br/>วันที่: ${issued}</strong><br/>
+            <strong>สำหรับ:</strong>ค่าเช่าห้องพักเดือน ${escapeText(period)}</div>
+        </div>
+        <div><strong>ชื่อลูกค้า : มหาวิทยาลัยสงขลานครินทร์</strong></div>
+        <div><strong>ที่อยู่ :</strong> 15 ถนนกาญจนวนิชย์ ตำบลคอหงส์ อำเภอหาดใหญ่ จังหวัดสงขลา 90110</div>
+      </header>
+      <table>
+        <colgroup><col style="width:16%"/><col/><col style="width:18%"/><col style="width:22%"/></colgroup>
+        <thead><tr><th>ลำดับ</th><th>ชื่อ - สกุล</th><th>ห้อง</th><th>จำนวนเงิน</th></tr></thead>
+        <tbody>${items.join('')}</tbody>
+        <tbody>
+          ${last ?? ''}
+          <tr class="net-total">
+            <td></td><td>${amountWords(total / 100)}</td>
+            <th scope="row">รวมสุทธิ</th><td>${fmtNum(total / 100)}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="signatures">
+        <span>ผู้วางบิล........................<br/>.......... / .......... / ..........</span>
+        <span>ผู้รับบิล........................<br/>.......... / .......... / ..........</span>
+      </div>
+    </main>`);
 }

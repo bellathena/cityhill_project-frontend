@@ -1,3 +1,5 @@
+import { focusInvalid } from '../lib/focusInvalid';
+import { Loading } from '../component/Loading';
 import React, { useState, useEffect } from 'react';
 import { DoorOpen, Plus } from 'lucide-react';
 import { Button } from '../component/ui/button';
@@ -93,6 +95,7 @@ const calculateInvoiceOutstanding = (invoice: InvoiceSummary | InvoiceDetail): n
 
 export const MoveOutSettlement: React.FC = () => {
   const { addToast } = useToast();
+  const [showErrors, setShowErrors] = useState(false);
   const [settlements, setSettlements] = useState<Settlement[]>([]);
   const [contracts, setContracts] = useState<ActiveContract[]>([]);
   const [loading, setLoading] = useState(true);
@@ -140,7 +143,7 @@ export const MoveOutSettlement: React.FC = () => {
   const filteredContracts = contracts.filter((c) => {
     const q = contractSearch.toLowerCase();
     return String(c.room?.roomNumber).includes(q) || (c.customer?.fullName || '').toLowerCase().includes(q);
-  });
+  }).sort((a, b) => a.roomId - b.roomId);
 
   const handleContractChange = async (contractId: string, label: string) => {
     setShowDropdown(false);
@@ -214,7 +217,7 @@ export const MoveOutSettlement: React.FC = () => {
         outstandingBalance: String(outstanding),
       }));
     } catch {
-      addToast('ไม่สามารถดึงข้อมูลมัดจำ/ยอดค้างชำระได้', 'error');
+      addToast('ไม่สามารถดึงข้อมูลเงินประกันห้อง/ยอดค้างชำระได้', 'error');
     } finally {
       setLoadingDeposit(false);
       setLoadingOutstanding(false);
@@ -232,6 +235,8 @@ export const MoveOutSettlement: React.FC = () => {
   const handleCreate = async () => {
     try {
       if (!form.contractId) {
+        setShowErrors(true);
+        focusInvalid();
         addToast('กรุณาเลือกสัญญา', 'warning');
         return;
       }
@@ -273,9 +278,9 @@ export const MoveOutSettlement: React.FC = () => {
   const filteredSettlements = settlements.filter((s) => {
     const d = new Date(s.moveOutDate);
     return d.getMonth() === selectedMonth && d.getFullYear() === selectedYear;
-  });
+  }).sort((a, b) => (a.contract?.roomId ?? Infinity) - (b.contract?.roomId ?? Infinity));
 
-  if (loading) return <div className="p-6 text-center text-gray-500">กำลังโหลด...</div>;
+  if (loading) return <Loading />;
 
   return (
     <div className="space-y-6">
@@ -295,6 +300,7 @@ export const MoveOutSettlement: React.FC = () => {
               setForm({ contractId: '', moveOutDate: new Date().toISOString().split('T')[0], totalDeposit: '', damageDeduction: '0', cleaningFee: '0', outstandingBalance: '0' });
               setContractSearch('');
               setShowDropdown(false);
+              setShowErrors(false);
               setIsDialogOpen(true);
             }}
             className="flex items-center gap-2"
@@ -336,14 +342,14 @@ export const MoveOutSettlement: React.FC = () => {
           {filteredSettlements.length === 0 ? (
             <div className="px-6 py-12 text-center text-slate-400 italic">ไม่มีรายการในเดือนที่เลือก</div>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="data-grid overflow-x-auto">
               <table className="w-full">
                 <thead>
                   <tr className="text-left border-b border-slate-50 bg-slate-50/20">
                     <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest">ห้อง</th>
                     <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest">ลูกค้า</th>
                     <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest">วันย้ายออก</th>
-                    <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest text-right">เงินมัดจำ</th>
+                    <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest text-right">เงินประกันห้อง</th>
                     <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest text-right">หักค่าเสียหาย</th>
                     <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest text-right">คืนสุทธิ</th>
                     <th className="px-6 py-4 text-[11px] font-bold text-slate-400 uppercase tracking-widest text-center">สถานะ</th>
@@ -393,7 +399,7 @@ export const MoveOutSettlement: React.FC = () => {
                 <input
                   type="text"
                   placeholder="ค้นหาห้อง หรือชื่อลูกค้า..."
-                  value={contractSearch}
+                  aria-invalid={showErrors && !form.contractId} value={contractSearch}
                   onChange={(e) => { setContractSearch(e.target.value); setShowDropdown(true); }}
                   onFocus={() => setShowDropdown(true)}
                   onBlur={() => setTimeout(() => setShowDropdown(false), 150)}
@@ -430,7 +436,7 @@ export const MoveOutSettlement: React.FC = () => {
               <Input type="date" value={form.moveOutDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, moveOutDate: e.target.value })} />
             </div>
             <div>
-              <label className="text-sm font-medium">เงินมัดจำ {loadingDeposit && <span className="text-xs text-gray-400 font-normal">(กำลังโหลด...)</span>}</label>
+              <label className="text-sm font-medium">เงินประกันห้อง {loadingDeposit && <span className="text-xs text-gray-400 font-normal">(กำลังโหลด...)</span>}</label>
               <Input type="number" value={form.totalDeposit} placeholder={loadingDeposit ? 'กำลังดึงข้อมูล...' : '0'} disabled={loadingDeposit} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, totalDeposit: e.target.value })} />
             </div>
             <div className="grid grid-cols-2 gap-4">
@@ -453,7 +459,7 @@ export const MoveOutSettlement: React.FC = () => {
                 <span className="text-lg font-bold text-green-700">{fmt(calcNetRefund())} บาท</span>
               </div>
             </div>
-            <Button onClick={handleCreate} className="w-full">บันทึก</Button>
+            <Button disabled={loadingDeposit || loadingOutstanding} aria-keyshortcuts="Control+s Meta+s" onClick={handleCreate} className="w-full">บันทึก</Button>
           </div>
         </DialogContent>
       </Dialog>

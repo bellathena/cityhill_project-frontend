@@ -1,9 +1,13 @@
+import { invoicePaymentState } from '../lib/billing';
+import { Loading } from '../component/Loading';
 import React from 'react';
-import { CreditCard, Printer, Trash2, Edit2, Check, X } from 'lucide-react';
+import { CreditCard, Printer, Receipt, Trash2, Edit2, Check, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { ThaiDateField } from './ui/ThaiDateField';
 
 interface InvoiceContractInfo {
+  startDate: string;
+  endDate?: string;
   id: number;
   roomId: number;
   customerId: number;
@@ -35,6 +39,7 @@ interface BillingInvoiceTableProps {
   statusBadge: (status: string) => React.ReactNode;
   onPay: (invoiceId: number) => void;
   onPrint: (invoice: InvoiceItem) => void;
+  onReceipt: (invoice: InvoiceItem) => void;
   onDelete: (invoiceId: number) => void;
   editingInvoiceDateId?: number | null;
   editingInvoiceDateValue?: string;
@@ -54,6 +59,7 @@ export const BillingInvoiceTable: React.FC<BillingInvoiceTableProps> = ({
   statusBadge,
   onPay,
   onPrint,
+  onReceipt,
   onDelete,
   editingInvoiceDateId,
   editingInvoiceDateValue,
@@ -69,11 +75,11 @@ export const BillingInvoiceTable: React.FC<BillingInvoiceTableProps> = ({
       </div>
 
       {loading ? (
-        <div className="px-6 py-12 text-center text-slate-400 italic">กำลังโหลด...</div>
+        <Loading />
       ) : invoices.length === 0 ? (
         <div className="px-6 py-12 text-center text-slate-400 italic">{emptyMessage}</div>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="data-grid overflow-x-auto">
           <table className="w-full">
             <thead>
               <tr className="text-left border-b border-slate-50 bg-slate-50/20">
@@ -89,6 +95,8 @@ export const BillingInvoiceTable: React.FC<BillingInvoiceTableProps> = ({
             <tbody className="divide-y divide-slate-50">
               {invoices.map((inv) => {
                 const contract = inv.monthlyContract;
+                const { paid, balance, closed, mismatch } = invoicePaymentState(inv);
+                const locked = closed || !!inv.payments?.length;
                 return (
                   <tr key={inv.id} className="hover:bg-emerald-50/30 transition-colors">
                     <td className="px-6 py-4 font-black text-slate-700">{contract?.room?.roomNumber ?? '-'}</td>
@@ -97,7 +105,7 @@ export const BillingInvoiceTable: React.FC<BillingInvoiceTableProps> = ({
                       <p className="text-[11px] text-slate-400 font-medium">{contract?.customer?.phone ?? '-'}</p>
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-500 italic">
-                      {editingInvoiceDateId === inv.id ? (
+                      {!locked && editingInvoiceDateId === inv.id ? (
                         <div className="flex items-center gap-2">
                           <ThaiDateField
                             value={editingInvoiceDateValue ?? inv.invoiceDate}
@@ -125,28 +133,42 @@ export const BillingInvoiceTable: React.FC<BillingInvoiceTableProps> = ({
                       ) : (
                         <div className="flex items-center gap-2">
                           <span>{formatDate(inv.invoiceDate)}</span>
-                          <button
+                          {!locked && <button
                             onClick={() => onEditInvoiceDate?.(inv)}
                             className="p-1 hover:bg-blue-100 rounded-lg text-blue-600"
                             title="แก้ไขวันที่ออกบิล"
                           >
                             <Edit2 size={12} />
-                          </button>
+                          </button>}
                         </div>
                       )}
                     </td>
                     <td className="px-6 py-4 text-sm text-slate-500 italic">{formatDate(inv.dueDate)}</td>
                     <td className="px-6 py-4 text-right font-bold text-emerald-600">฿{fmt(Number(inv.grandTotal))}</td>
-                    <td className="px-6 py-4 text-center">{statusBadge(inv.paymentStatus)}</td>
+                    <td className="px-6 py-4 text-center">
+                      {statusBadge(mismatch ? 'CHECK' : !closed && paid > 0 ? 'PARTIAL' : inv.paymentStatus)}
+                      {!closed && paid > 0 && balance > 0 && <p className="mt-1 text-sm whitespace-nowrap">
+                        {inv.paymentStatus === 'OVERDUE' && 'เกินกำหนด · '}ค้าง ฿{fmt(balance / 100)}
+                      </p>}
+                    </td>
                     <td className="px-6 py-4">
                       <div className="flex justify-center items-center gap-1">
-                        {inv.paymentStatus !== 'PAID' && (
+                        {(!closed || mismatch) && (
                           <button
                             onClick={() => onPay(inv.id)}
                             className="p-2 hover:bg-green-100 rounded-lg text-green-600"
-                            title="บันทึกการชำระเงิน"
+                            title={mismatch ? 'ตรวจสอบประวัติรับเงิน' : 'บันทึกการชำระเงิน'}
                           >
                             <CreditCard size={16} />
+                          </button>
+                        )}
+                        {closed && !mismatch && !!inv.payments?.length && (
+                          <button
+                            onClick={() => onReceipt(inv)}
+                            className="flex items-center gap-1 whitespace-nowrap rounded-lg p-2 text-emerald-700 hover:bg-emerald-50"
+                            title={inv.payments.length === 1 ? 'พิมพ์ใบเสร็จต้นฉบับและสำเนา' : 'เลือกใบเสร็จจากประวัติการชำระ'}
+                          >
+                            <Receipt size={16} /> ใบเสร็จ
                           </button>
                         )}
                         <button
@@ -156,7 +178,7 @@ export const BillingInvoiceTable: React.FC<BillingInvoiceTableProps> = ({
                         >
                           <Printer size={16} />
                         </button>
-                        <Button
+                        {!locked && <Button
                           size="sm"
                           variant="ghost"
                           onClick={() => onDelete(inv.id)}
@@ -164,7 +186,7 @@ export const BillingInvoiceTable: React.FC<BillingInvoiceTableProps> = ({
                           title="ลบใบแจ้งหนี้"
                         >
                           <Trash2 size={16} /> ลบ
-                        </Button>
+                        </Button>}
                       </div>
                     </td>
                   </tr>
