@@ -164,7 +164,7 @@ const printStyles = `
   .receipt-info :nth-child(even){text-align:right}
   .receipt-signature{margin-top:28mm}
   .title-main{text-align:center;font-weight:bold;font-size:18pt;letter-spacing:2px}
-  .title-sub{text-align:center;font-size:20pt;font-weight:bold;margin-bottom:14px}
+  .title-sub{text-align:center;font-size:18pt;font-weight:bold;margin-bottom:14px}
   .top-right{display:flex;justify-content:flex-end;margin-bottom:8px}
   .top-right-block{line-height:1.9}
   .uline{display:inline-block;border-bottom:1px solid #555;min-width:180px;text-align:center}
@@ -177,8 +177,8 @@ const printStyles = `
   .charges thead th{font-size:16pt;background:#f2f2f2;border-bottom:1.5px solid #333}
   .charges thead th:first-child,.charges tbody th{text-align:left}
   .charges tbody th{font-weight:normal}
-  .charges .meter{font-size:0.85em;display:inline-block;max-width:100%}
-  .charges tfoot th,.charges tfoot td{border-top:2px solid #333;font-weight:bold;font-size:18pt;padding-block:10px}
+  .charges .meter{display:inline-block;max-width:100%}
+  .charges tfoot th,.charges tfoot td{border-top:2px solid #333;font-weight:bold;padding-block:10px}
   .words-row{text-align:center;font-size:16pt;margin:12px 0 24px;line-height:1.7}
   .words-inner{display:inline-block;border-bottom:1px solid #000;min-width:340px;text-align:center;padding:0 8px}
   .sig-section{display:flex;justify-content:flex-end;font-size:16pt;line-height:2;margin:12px 0 24px}
