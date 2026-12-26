@@ -5,6 +5,7 @@ import MainLayout from '../component/MainLayout'
 import UtilityUsage from '../pages/UtilityUsage'
 import Billing from '../pages/Billing'
 import FinancialReports from '../pages/FinancialReports'
+import Receipts from '../pages/Receipts'
 import Payment from '../pages/Payment'
 import { RoomTypes } from '../pages/RoomTypes'
 import { RoomManagement } from '../pages/RoomManagement'
@@ -77,6 +78,10 @@ export const router = createBrowserRouter([
       {
         path: 'billing',
         element: <Billing />,
+      },
+      {
+        path: 'receipts',
+        element: <Receipts />,
       },
       {
         path: 'billing/payment/:invoiceId',

@@ -1,3 +1,4 @@
+import { invoicePaymentState, satang } from './billing.ts';
 import type { teacherStatement } from './teacherStatement';
 
 export const THAI_MONTHS = [
@@ -156,35 +157,35 @@ const printStyles = `
   @font-face{font-family:Sarabun;src:url('/fonts/sarabun/sarabun-thai-400-normal.woff2') format('woff2');unicode-range:U+0E00-0E7F}
   @font-face{font-family:Sarabun;src:url('/fonts/sarabun/sarabun-thai-700-normal.woff2') format('woff2');font-weight:700;unicode-range:U+0E00-0E7F}
   *{margin:0;padding:0;box-sizing:border-box}
-  body{font:18px/1.5 Sarabun,'TH Sarabun New',Arial,sans-serif;background:#fff;color:#000}
-  .page{position:relative;width:180mm;min-height:266mm;margin:20px auto;border:1.5px solid #000;padding:8mm;display:flex;flex-direction:column}
-  .receipt-label{position:absolute;top:8mm;right:8mm;border:1px solid #555;padding:3px 12px;font-size:16px;font-weight:bold}
+  body{font:16px/1.5 Sarabun,'TH Sarabun New',Arial,sans-serif;background:#fff;color:#000}
+  .page{position:relative;width:180mm;min-height:266mm;margin:20px auto;border:1.5px solid #000;padding:8mm;display:flex;flex-direction:column;font:16pt/1.5 'TH Sarabun New','Angsana New',Sarabun,serif}
+  .receipt-label{position:absolute;top:8mm;right:8mm;border:1px solid #555;padding:3px 12px;font-size:16pt;font-weight:bold}
   .watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);white-space:nowrap;font-size:48px;font-weight:bold;color:#000;opacity:.14;pointer-events:none;print-color-adjust:exact}
   .receipt-info{display:grid;grid-template-columns:1fr auto;gap:8px 20px;margin:24px 0 32px;overflow-wrap:anywhere}
   .receipt-info :nth-child(even){text-align:right}
   .receipt-signature{margin-top:28mm}
-  .title-main{text-align:center;font-weight:bold;font-size:22px;letter-spacing:2px}
-  .title-sub{text-align:center;font-size:26px;font-weight:bold;margin-bottom:14px}
+  .title-main{text-align:center;font-weight:bold;font-size:18pt;letter-spacing:2px}
+  .title-sub{text-align:center;font-size:18pt;font-weight:bold;margin-bottom:14px}
   .top-right{display:flex;justify-content:flex-end;margin-bottom:8px}
   .top-right-block{line-height:1.9}
   .uline{display:inline-block;border-bottom:1px solid #555;min-width:180px;text-align:center}
   .customer-row{margin-bottom:20px}
   .customer-row .uline{min-width:320px;max-width:90%;overflow-wrap:anywhere}
-  .charges{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+  .charges{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;line-height:1.25}
   .charges caption{font-weight:bold;margin-bottom:12px}
   .charges tr{break-inside:avoid}
-  .charges th,.charges td{border:1px solid #888;padding:10px 12px;text-align:right;overflow-wrap:anywhere}
-  .charges thead th{font-size:17px;background:#f2f2f2;border-bottom:1.5px solid #333}
-  .charges thead th:first-child,.charges tbody th{text-align:left}
+  .charges th,.charges td{border:1px solid #888;padding:4px 12px;text-align:right;overflow-wrap:anywhere}
+  .charges thead th{text-align:center;font-size:16pt;background:#f2f2f2;border-bottom:1.5px solid #333}
+  .charges tbody th{text-align:left}
   .charges tbody th{font-weight:normal}
-  .charges .meter{font-size:0.85em;display:inline-block;max-width:100%}
-  .charges tfoot th,.charges tfoot td{border-top:2px solid #333;font-weight:bold;font-size:22px;padding-block:10px}
-  .words-row{text-align:center;font-size:17px;margin:12px 0 24px;line-height:1.7}
+  .charges .meter{display:inline-block;max-width:100%}
+  .charges tfoot th,.charges tfoot td{border-top:2px solid #333;font-weight:bold;padding-block:10px}
+  .words-row{text-align:center;font-size:16pt;margin:12px 0 24px;line-height:1.7}
   .words-inner{display:inline-block;border-bottom:1px solid #000;min-width:340px;text-align:center;padding:0 8px}
-  .sig-section{display:flex;justify-content:flex-end;font-size:16px;line-height:2;margin:12px 0 24px}
+  .sig-section{display:flex;justify-content:flex-end;font-size:16pt;line-height:2;margin:12px 0 24px}
   .sig-block{text-align:center}
   .sig-line{display:inline-block;border-bottom:1px solid #000;min-width:180px}
-  .notes{margin-top:auto;font-size:15px;line-height:1.65;border-top:1px solid #888;padding-top:10px;break-inside:avoid}
+  .notes{margin-top:auto;font-size:16pt;line-height:1.65;border-top:1px solid #888;padding-top:10px;break-inside:avoid}
   .notes ol{padding-left:1.6em}
   .statement{width:180mm;margin:auto;font:16pt/1.5 'TH Sarabun New','Angsana New',Sarabun,serif}
   .statement h1{text-align:center;font-size:18pt}
@@ -253,7 +254,7 @@ export interface ReceiptInvoice {
   invoiceDate: string;
   paymentStatus: string;
   grandTotal: number | string;
-  monthlyContract?: { roomId: number; customer?: { fullName: string } };
+  monthlyContract?: { roomId: number; room?: { roomNumber: number; floor?: number | string }; customer?: { fullName: string } };
   payments?: { id: number; amountPaid: number; paymentMethod: string; paymentDate: string }[];
 }
 
@@ -266,22 +267,35 @@ export function paymentMethodLabel(method: string): string {
   }
 }
 
-export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolean {
-  const payment = invoice.payments?.find(p => p.id === paymentId);
-  if (invoice.paymentStatus !== 'PAID' || !payment) return false;
-  const amount = Number(payment.amountPaid);
-  if (amount === 0 && (!/^0+(\.0+)?$/.test(String(invoice.grandTotal)) ||
-      !/^0+(\.0+)?$/.test(String(payment.amountPaid)) || invoice.payments?.length !== 1)) return false;
-  const paidAt = new Date(payment.paymentDate);
-  if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(paidAt.getTime())) return false;
+export type ReceiptPayment = NonNullable<ReceiptInvoice['payments']>[number];
+export interface ReceiptEntry { invoice: ReceiptInvoice; payment: ReceiptPayment | null }
 
-  const date = paidAt.toLocaleDateString('th-TH', {
-    timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric',
-  });
-  const period = new Date(invoice.invoiceDate).toLocaleDateString('th-TH', {
-    timeZone: 'Asia/Bangkok', month: 'long', year: 'numeric',
-  });
-  const number = `RC-${payment.id}`;
+export function validReceiptPayment(invoice: ReceiptInvoice, payment: ReceiptPayment): boolean {
+  if (invoice.paymentStatus !== 'PAID' || !Number.isSafeInteger(payment.id) || payment.id <= 0) return false;
+  if (!/^\d+(\.\d{1,2})?$/.test(String(payment.amountPaid))) return false;
+  if (Number(payment.amountPaid) === 0 && (!/^0+(\.0+)?$/.test(String(invoice.grandTotal)) ||
+      invoice.payments?.length !== 1)) return false;
+  return !!payment.paymentDate && Number.isFinite(Date.parse(payment.paymentDate));
+}
+
+export function receiptAmount({ invoice, payment }: ReceiptEntry) {
+  return payment ? satang(payment.amountPaid) : invoicePaymentState(invoice).balance;
+}
+
+export function canPrintAdvance(invoice: ReceiptInvoice) {
+  if (!['PENDING', 'OVERDUE'].includes(invoice.paymentStatus) ||
+      !/^\d+(\.\d{1,2})?$/.test(String(invoice.grandTotal))) return false;
+  const { mismatch, balance } = invoicePaymentState(invoice);
+  return !mismatch && Number.isSafeInteger(balance) && (invoice.payments ?? []).every(p =>
+    /^\d+(\.\d{1,2})?$/.test(String(p.amountPaid)) && Number(p.amountPaid) > 0);
+}
+
+function receiptPages({ invoice, payment }: ReceiptEntry) {
+  const amount = receiptAmount({ invoice, payment }) / 100;
+  // Rent is paid for the month after the bill, as on the invoice. Bangkok is UTC+7 all year.
+  const billed = new Date(Date.parse(invoice.invoiceDate) + 7 * 3600_000);
+  const rentMonth = (billed.getUTCMonth() + 1) % 12;
+  const period = `${THAI_MONTHS[rentMonth]} ${billed.getUTCFullYear() + (rentMonth === 0 ? 1 : 0) + 543}`;
   const contract = invoice.monthlyContract;
   const page = (copy: boolean) => `
 <div class="page">
@@ -290,27 +304,38 @@ export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolea
   <div class="title-main">CITYHILL APARTMENT</div>
   <div class="title-sub">ใบเสร็จรับเงิน</div>
   <div class="receipt-info">
-    <div>เลขที่ใบเสร็จ <strong>${escapeText(number)}</strong></div>
-    <div>วันที่รับเงิน ${date}</div>
-    <div>ได้รับเงินจาก <strong>${escapeText(contract?.customer?.fullName ?? '—')}</strong></div>
+    <div></div>
+    <div>วันที่รับเงิน .......... / .......... / ..........</div>
+    <div>${payment ? 'ได้รับเงินจาก' : 'ชื่อผู้ชำระเงิน'} <strong>${escapeText(contract?.customer?.fullName ?? '—')}</strong></div>
     <div>ห้อง ${escapeText(String(contract?.roomId ?? '—'))}</div>
   </div>
   <table class="charges">
-    <colgroup><col/><col style="width:25%"/><col style="width:31%"/></colgroup>
-    <thead><tr><th scope="col">รายการ</th><th scope="col">วิธีชำระ</th><th scope="col">จำนวนเงิน (บาท)</th></tr></thead>
+    <colgroup><col/><col style="width:34%"/></colgroup>
+    <thead><tr><th scope="col">รายการ</th><th scope="col">จำนวนเงิน (บาท)</th></tr></thead>
     <tbody><tr>
-      <th scope="row">ชำระตามใบแจ้งหนี้ #${escapeText(String(invoice.id))}<br/>ประจำเดือน ${period}</th>
-      <td>${paymentMethodLabel(payment.paymentMethod)}</td>
+      <th scope="row">ชำระตามใบแจ้งหนี้<br/>ประจำเดือน ${period}</th>
       <td>${fmtNum(amount)}</td>
     </tr></tbody>
-    <tfoot><tr><th scope="row" colspan="2">ยอดรับเงิน (บาท)</th><td>${fmtNum(amount)}</td></tr></tfoot>
+    <tfoot><tr><th scope="row">${payment ? 'ยอดรับเงิน' : 'ยอดรวม'} (บาท)</th><td>${fmtNum(amount)}</td></tr></tfoot>
   </table>
   <div class="words-row">(<span class="words-inner">${amountWords(amount)}</span>)</div>
   <div class="sig-section receipt-signature">
     <div class="sig-block">ลงชื่อ <span class="sig-line"></span><br/>ผู้รับเงิน</div>
   </div>
 </div>`;
-  return printPages(`ใบเสร็จรับเงิน ${number}`, page(false) + page(true));
+  return page(false) + page(true);
+}
+
+export function printReceipts(entries: ReceiptEntry[]): boolean {
+  if (!entries.length || entries.some(({ invoice, payment }) =>
+    payment === null ? !canPrintAdvance(invoice) :
+      !invoice.payments?.includes(payment) || !validReceiptPayment(invoice, payment))) return false;
+  return printPages('ใบเสร็จรับเงิน', entries.map(receiptPages).join(''));
+}
+
+export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolean {
+  const payment = invoice.payments?.find(p => p.id === paymentId);
+  return !!payment && printReceipts([{ invoice, payment }]);
 }
 
 export function printStatement(number: string, date: string, period: string,

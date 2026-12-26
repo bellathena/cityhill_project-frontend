@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { teacherStatement } from '../src/lib/teacherStatement.ts';
+import { teacherStatement, statementAmountKey } from '../src/lib/teacherStatement.ts';
 import { printStatement } from '../src/lib/printInvoice.ts';
 
 test('university statement prints one net total and both signature lines after 34 rooms', () => {
@@ -22,6 +22,11 @@ test('university statement prints one net total and both signature lines after 3
     assert.match(html, /<td>34<\/td><td>อาจารย์ &lt;ทดสอบ&gt;/);
     assert.match(html, /หนึ่งแสนสามหมื่นสี่พันบาทถ้วน.*รวมสุทธิ.*134,000.00.*ผู้วางบิล.*ผู้รับบิล/s);
     assert.equal(html.match(/รวมสุทธิ/g).length, 1);
+    const adjusted = teacherStatement([contract, { ...contract, id: 11, roomId: 202 }], '2026-12', 'all', { 10: '3,500.25' });
+    assert.ok(printStatement('691201', '2026-12-06', 'ธันวาคม 2569', adjusted));
+    assert.match(html, /201<\/td><td>3,500.25/);
+    assert.match(html, /202<\/td><td>4,000.00/);
+    assert.match(html, /เจ็ดพันห้าร้อยบาทยี่สิบห้าสตางค์.*รวมสุทธิ.*7,500.25/s);
     assert.match(html, /<tr class="net-total">\s*<td><\/td><td>.*<\/table>\s*<div class="signatures">/s);
   } finally {
     delete globalThis.window;
@@ -33,7 +38,7 @@ const contract = {
   room: { roomNumber: 201, floor: 2 }, customer: { customerType: 'TEACHER', fullName: 'ทดสอบ' },
 };
 
-test('statement lists every current teacher contract at a fixed 4,000 baht', () => {
+test('statement lists every current teacher contract at 4,000 baht by default', () => {
   const result = teacherStatement([
     { ...contract, id: 11, roomId: 305, room: { roomNumber: 305, floor: 3 } },
     contract,
@@ -52,4 +57,22 @@ test('statement respects the floor filter', () => {
   const result = teacherStatement([contract, { ...contract, id: 11, roomId: 305, room: { roomNumber: 305, floor: 3 } }], '2026-12', '3');
   assert.deepEqual(result.rows.map(row => row.id), [11]);
   assert.equal(result.total, 400000);
+});
+
+test('claim adjustments allow zero, retain satang and exclude other floors', () => {
+  const contracts = [contract, { ...contract, id: 11, roomId: 301, room: { roomNumber: 301, floor: 3 } }];
+  const changes = { 10: '0', 11: '3999.99' };
+  assert.equal(teacherStatement(contracts, '2026-12', 'all', changes).total, 399999);
+  assert.equal(teacherStatement(contracts, '2026-12', '2', changes).total, 0);
+  assert.equal(teacherStatement(contracts, '2026-12', 'all', { 11: '3999.99' }).total, 799999);
+  for (const value of ['', '-1', '0.001', '4000.01', '3,50', '1e3']) {
+    assert.equal(teacherStatement(contracts, '2026-12', 'all', { 10: value }).total, null);
+  }
+});
+
+test('saved amounts are isolated by period, contract and room', () => {
+  const key = statementAmountKey('2026-12', 10, 201);
+  assert.notEqual(key, statementAmountKey('2027-01', 10, 201));
+  assert.notEqual(key, statementAmountKey('2026-12', 11, 201));
+  assert.notEqual(key, statementAmountKey('2026-12', 10, 202));
 });

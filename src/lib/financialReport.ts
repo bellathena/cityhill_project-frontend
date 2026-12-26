@@ -62,7 +62,7 @@ export function printFinancialReport(report: Report, preview = false) {
   const last = rows.pop();
   return printPages(title, `
     <style>
-      .ledger{width:180mm;margin:auto;font-size:16pt}
+      .ledger{width:180mm;margin:auto;font:16pt/1.5 'TH Sarabun New','Angsana New',Sarabun,serif}
       @media print{body>button{display:none!important}}
       .ledger h1{font-size:18pt;text-align:center;margin-bottom:2mm;overflow-wrap:anywhere}
       .ledger table{width:100%;border-collapse:collapse;table-layout:fixed}

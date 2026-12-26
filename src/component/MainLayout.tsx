@@ -13,6 +13,7 @@ import {
   Grid3x3,
   BarChart3,
   Receipt,
+  ReceiptText,
   Droplets,
   ChevronDown,
   Database,
@@ -217,6 +218,7 @@ export default function MainLayout() {
             { icon: FileText, label: "จัดการสัญญา", path: "/contracts" },
             { icon: ClipboardList, label: "จัดการการใช้สาธารณูปโภค", path: "/utility-usage" },
             { icon: Receipt, label: "ออกบิล", path: "/billing" },
+            { icon: ReceiptText, label: "ออกใบเสร็จ", path: "/receipts" },
             { icon: DoorOpen, label: "จัดการการย้ายออก", path: "/move-out-settlements" },
           ].map((item) => {
             const Icon = item.icon;

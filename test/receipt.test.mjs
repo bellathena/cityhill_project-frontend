@@ -26,10 +26,13 @@ test('only saved payments print an original and one watermarked copy', async () 
     assert.doesNotMatch(pages[0], /ใบเสร็จฉบับนี้เป็นสำเนา/);
     assert.match(pages[1], /ใบเสร็จฉบับนี้เป็นสำเนา/);
     for (const page of pages) {
-      assert.match(page, /RC-27/);
+      assert.doesNotMatch(page, /RC-27|เลขที่ใบเสร็จ|#81/);
+      assert.match(page, /ชำระตามใบแจ้งหนี้<br\/>ประจำเดือน/);
       assert.match(page, /1,234.50/);
-      assert.match(page, /โอนเงิน/);
-      assert.match(page, /2 ธันวาคม 2569/);
+      assert.doesNotMatch(page, /วิธีชำระ|โอนเงิน|รอชำระ/);
+      assert.match(page, /ประจำเดือน ธันวาคม 2569/);
+      assert.match(page, /วันที่รับเงิน \.{10} \/ \.{10} \/ \.{10}/);
+      assert.doesNotMatch(page, /2 ธันวาคม/);
       assert.match(page, /A &lt;B&gt;/);
       assert.doesNotMatch(page, /2,000|กรุณาโอนเงิน/);
     }
