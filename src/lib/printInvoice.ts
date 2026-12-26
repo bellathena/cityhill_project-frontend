@@ -175,8 +175,8 @@ const printStyles = `
   .charges caption{font-weight:bold;margin-bottom:12px}
   .charges tr{break-inside:avoid}
   .charges th,.charges td{border:1px solid #888;padding:4px 12px;text-align:right;overflow-wrap:anywhere}
-  .charges thead th{font-size:16pt;background:#f2f2f2;border-bottom:1.5px solid #333}
-  .charges thead th:first-child,.charges tbody th{text-align:left}
+  .charges thead th{text-align:center;font-size:16pt;background:#f2f2f2;border-bottom:1.5px solid #333}
+  .charges tbody th{text-align:left}
   .charges tbody th{font-weight:normal}
   .charges .meter{display:inline-block;max-width:100%}
   .charges tfoot th,.charges tfoot td{border-top:2px solid #333;font-weight:bold;padding-block:10px}
@@ -296,7 +296,6 @@ function receiptPages({ invoice, payment }: ReceiptEntry) {
   const billed = new Date(Date.parse(invoice.invoiceDate) + 7 * 3600_000);
   const rentMonth = (billed.getUTCMonth() + 1) % 12;
   const period = `${THAI_MONTHS[rentMonth]} ${billed.getUTCFullYear() + (rentMonth === 0 ? 1 : 0) + 543}`;
-  const number = payment ? `RC-${payment.id}` : '....................';
   const contract = invoice.monthlyContract;
   const page = (copy: boolean) => `
 <div class="page">
@@ -305,7 +304,7 @@ function receiptPages({ invoice, payment }: ReceiptEntry) {
   <div class="title-main">CITYHILL APARTMENT</div>
   <div class="title-sub">ใบเสร็จรับเงิน</div>
   <div class="receipt-info">
-    <div>เลขที่ใบเสร็จ <strong>${escapeText(number)}</strong></div>
+    <div></div>
     <div>วันที่รับเงิน .......... / .......... / ..........</div>
     <div>${payment ? 'ได้รับเงินจาก' : 'ชื่อผู้ชำระเงิน'} <strong>${escapeText(contract?.customer?.fullName ?? '—')}</strong></div>
     <div>ห้อง ${escapeText(String(contract?.roomId ?? '—'))}</div>
@@ -331,8 +330,7 @@ export function printReceipts(entries: ReceiptEntry[]): boolean {
   if (!entries.length || entries.some(({ invoice, payment }) =>
     payment === null ? !canPrintAdvance(invoice) :
       !invoice.payments?.includes(payment) || !validReceiptPayment(invoice, payment))) return false;
-  const title = entries.length === 1 && entries[0].payment ? `ใบเสร็จรับเงิน RC-${entries[0].payment.id}` : 'ใบเสร็จรับเงิน';
-  return printPages(title, entries.map(receiptPages).join(''));
+  return printPages('ใบเสร็จรับเงิน', entries.map(receiptPages).join(''));
 }
 
 export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolean {

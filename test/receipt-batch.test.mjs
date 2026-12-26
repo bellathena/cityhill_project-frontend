@@ -48,7 +48,8 @@ test('print all opens once with adjacent original and watermarked copy for every
     assert.equal(opened, 1);
     assert.equal(printed, 1);
     const pages = html.split('<div class="page">').slice(1);
-    assert.deepEqual(pages.map(page => page.match(/RC-\d+/)[0]), ['RC-20', 'RC-20', 'RC-21', 'RC-21', 'RC-10', 'RC-10']);
+    assert.deepEqual(pages.map(page => page.match(/ยอดรับเงิน \(บาท\)<\/th><td>([\d.,]+)/)[1]), ['20.00', '20.00', '30.00', '30.00', '0.00', '0.00']);
+    assert.doesNotMatch(html, /RC-|เลขที่ใบเสร็จ/);
     for (const [index, page] of pages.entries()) {
       assert.ok(page.includes(index % 2 ? 'สำเนา' : 'ต้นฉบับ'));
       assert.equal(page.includes('class="watermark"'), index % 2 === 1);
@@ -84,12 +85,12 @@ test('advance originals and copies use the remaining balance without posting a p
     assert.equal(pages.length, 8);
     assert.doesNotMatch(html, /รอชำระ|รอรับชำระ|วิธีชำระ|เงินสด|โอนเงิน/);
     for (const [index, page] of pages.slice(0, 6).entries()) {
-      assert.match(page, /เลขที่ใบเสร็จ <strong>\.{20}/);
       assert.doesNotMatch(page, /RC-|ได้รับเงินจาก|ยอดรับเงิน/);
       assert.ok(page.includes(['4,000.00', '2,999.75', '0.00'][Math.floor(index / 2)]));
       assert.ok(page.includes(index % 2 ? 'สำเนา' : 'ต้นฉบับ'));
     }
-    assert.match(pages[6], /RC-140/);
+    assert.match(pages[6], /ยอดรับเงิน \(บาท\)<\/th><td>80\.00/);
+    assert.doesNotMatch(html, /RC-|เลขที่ใบเสร็จ/);
     assert.deepEqual(invoices, original);
   } finally {
     delete globalThis.window;
