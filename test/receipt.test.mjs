@@ -33,6 +33,11 @@ test('only saved payments print an original and one watermarked copy', async () 
       assert.match(page, /A &lt;B&gt;/);
       assert.doesNotMatch(page, /2,000|กรุณาโอนเงิน/);
     }
+    const zero = { ...invoice, payments: [{ ...payment, amountPaid: '0.00' }] };
+    assert.equal(printReceipt(zero, 27), false);
+    assert.equal(printReceipt({ ...zero, grandTotal: 0 }, 27), true);
+    await Promise.resolve();
+    assert.match(html, /0\.00/);
   } finally {
     delete globalThis.window;
   }

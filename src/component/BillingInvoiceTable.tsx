@@ -1,4 +1,4 @@
-import { invoiceAmounts } from '../lib/billing';
+import { invoicePaymentState } from '../lib/billing';
 import { Loading } from '../component/Loading';
 import React from 'react';
 import { CreditCard, Printer, Receipt, Trash2, Edit2, Check, X } from 'lucide-react';
@@ -95,10 +95,8 @@ export const BillingInvoiceTable: React.FC<BillingInvoiceTableProps> = ({
             <tbody className="divide-y divide-slate-50">
               {invoices.map((inv) => {
                 const contract = inv.monthlyContract;
-                const { paid, balance } = invoiceAmounts(inv);
-                const closed = inv.paymentStatus === 'PAID';
+                const { paid, balance, closed, mismatch } = invoicePaymentState(inv);
                 const locked = closed || !!inv.payments?.length;
-                const mismatch = closed ? balance !== 0 : balance <= 0;
                 return (
                   <tr key={inv.id} className="hover:bg-emerald-50/30 transition-colors">
                     <td className="px-6 py-4 font-black text-slate-700">{contract?.room?.roomNumber ?? '-'}</td>

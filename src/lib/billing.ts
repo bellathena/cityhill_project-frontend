@@ -9,7 +9,16 @@ export function invoiceAmounts(invoice: {
   return { amount, paid, balance: amount - paid };
 }
 
-export function paymentError(value: string, balance: number) {
+export function invoicePaymentState(invoice: Parameters<typeof invoiceAmounts>[0] & { paymentStatus: string }) {
+  const totals = invoiceAmounts(invoice);
+  const closed = invoice.paymentStatus === 'PAID';
+  const zeroBill = totals.amount === 0 && !invoice.payments?.length && !closed;
+  const mismatch = closed ? totals.balance !== 0 : totals.balance <= 0 && !zeroBill;
+  return { ...totals, closed, zeroBill, mismatch };
+}
+
+export function paymentError(value: string, balance: number, zeroBill = false) {
+  if (zeroBill && balance === 0) return /^0{1,8}(\.0{1,2})?$/.test(value) ? undefined : 'บิลนี้รับชำระได้เฉพาะ 0 บาท';
   if (!/^\d{1,8}(\.\d{1,2})?$/.test(value) || satang(value) <= 0)
     return 'กรอกจำนวนเงินมากกว่า 0 บาท ทศนิยมไม่เกิน 2 ตำแหน่ง';
   if (satang(value) > balance) return 'ยอดรับเกินยอดคงเหลือ';

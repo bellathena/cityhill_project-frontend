@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { previewBills, invoiceAmounts, paymentError } from '../src/lib/billing.ts';
+import { previewBills, invoiceAmounts, invoicePaymentState, paymentError } from '../src/lib/billing.ts';
 import { draftMonth, readDrafts, storeDrafts } from '../src/lib/meterDrafts.ts';
 
 test('payment input uses exact remaining satang and rejects overpayment', () => {
@@ -45,4 +45,17 @@ test('meter drafts survive navigation by period, omit conflicts and clear after 
     globalThis.sessionStorage.setItem = () => { throw Error('quota'); };
     assert.equal(storeDrafts({ [dec]: draft }), false);
   } finally { delete globalThis.sessionStorage; }
+});
+
+test('a zero invoice can be settled once without hiding inconsistent payments', () => {
+  const bill = { grandTotal: '0.00', paymentStatus: 'PENDING', payments: [] };
+  const state = invoicePaymentState(bill);
+  assert.equal(state.mismatch, false);
+  assert.equal(paymentError('0.00', state.balance, state.zeroBill), undefined);
+  assert.equal(paymentError('0', state.balance, state.zeroBill), undefined);
+  for (const input of ['', '1', '-1']) assert.ok(paymentError(input, state.balance, state.zeroBill));
+  const settled = invoicePaymentState({ ...bill, paymentStatus: 'PAID', payments: [{ amountPaid: '0' }] });
+  assert.ok(settled.closed && !settled.mismatch && !settled.zeroBill);
+  assert.ok(invoicePaymentState({ ...bill, payments: [{ amountPaid: 1 }] }).mismatch);
+  assert.ok(invoicePaymentState({ ...bill, grandTotal: 1, payments: [{ amountPaid: 1 }] }).mismatch);
 });

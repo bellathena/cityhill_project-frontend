@@ -231,6 +231,7 @@ export interface ReceiptInvoice {
   id: number;
   invoiceDate: string;
   paymentStatus: string;
+  grandTotal: number | string;
   monthlyContract?: { roomId: number; customer?: { fullName: string } };
   payments?: { id: number; amountPaid: number; paymentMethod: string; paymentDate: string }[];
 }
@@ -248,8 +249,10 @@ export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolea
   const payment = invoice.payments?.find(p => p.id === paymentId);
   if (invoice.paymentStatus !== 'PAID' || !payment) return false;
   const amount = Number(payment.amountPaid);
+  if (amount === 0 && (!/^0+(\.0+)?$/.test(String(invoice.grandTotal)) ||
+      !/^0+(\.0+)?$/.test(String(payment.amountPaid)) || invoice.payments?.length !== 1)) return false;
   const paidAt = new Date(payment.paymentDate);
-  if (!Number.isFinite(amount) || amount <= 0 || !Number.isFinite(paidAt.getTime())) return false;
+  if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(paidAt.getTime())) return false;
 
   const date = paidAt.toLocaleDateString('th-TH', {
     timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric',

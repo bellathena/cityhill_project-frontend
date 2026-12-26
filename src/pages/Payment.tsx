@@ -1,4 +1,4 @@
-import { invoiceAmounts, satang, paymentError } from '../lib/billing';
+import { invoiceAmounts, invoicePaymentState, satang, paymentError } from '../lib/billing';
 import { isAxiosError } from 'axios';
 import { focusInvalid } from '../lib/focusInvalid';
 import { Loading } from '../component/Loading';
@@ -61,10 +61,13 @@ const Payment: React.FC = () => {
     return () => controller.abort();
   }, [invoiceId, addToast]);
 
-  const { paid, balance } = invoice ? invoiceAmounts(invoice) : { paid: 0, balance: 0 };
-  const error = paymentError(form.amountPaid, balance);
+  if (loading) return <Loading />;
+  if (!invoice) return <div role="alert">โหลดใบแจ้งหนี้ไม่สำเร็จ <Button onClick={() => window.location.reload()}>ลองอีกครั้ง</Button></div>;
+
+  const { paid, balance, closed, zeroBill, mismatch } = invoicePaymentState(invoice);
+  const error = paymentError(form.amountPaid, balance, zeroBill);
   const handlePay = async () => {
-    if (!invoice || submitting || received || refreshRequired || invoice.paymentStatus === 'PAID' || balance <= 0) return;
+    if (!invoice || submitting || received || refreshRequired || closed || mismatch) return;
     if (error) {
       setShowErrors(true);
       focusInvalid();
@@ -94,14 +97,9 @@ const Payment: React.FC = () => {
   const fmt = (n: number) => Number(n).toLocaleString('th-TH', { minimumFractionDigits: 2 });
   const formatDate = (d: string) => new Date(d).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric' });
 
-  if (loading) return <Loading />;
-  if (!invoice) return <div role="alert">โหลดใบแจ้งหนี้ไม่สำเร็จ <Button onClick={() => window.location.reload()}>ลองอีกครั้ง</Button></div>;
-
   const contract = invoice.monthlyContract;
   const totalPaid = paid / 100;
   const remaining = balance / 100;
-  const closed = invoice.paymentStatus === 'PAID';
-  const mismatch = closed ? balance !== 0 : balance <= 0;
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
@@ -201,7 +199,7 @@ const Payment: React.FC = () => {
               id="amount" type="number" inputMode="decimal" aria-describedby="balance"
               aria-invalid={!!error && (showErrors || !!form.amountPaid)} value={form.amountPaid}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, amountPaid: e.target.value })}
-              min="0.01" max={remaining}
+              min={zeroBill ? 0 : 0.01} max={remaining}
               step="0.01"
             />
             <p id="balance" role="status" className={`mt-2 text-sm ${error ? 'text-red-700' : 'text-blue-800'}`}>
