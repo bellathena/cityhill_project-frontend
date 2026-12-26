@@ -19,6 +19,7 @@ test('manual report prints sorted dates once and keeps exact net including losse
     assert.ok(printFinancialReport(report));
     assert.equal(html.match(/17\/12\/69/g).length, 1);
     assert.match(html, /R105.*&lt;test&gt;.*ซ่อมไฟ.*กำไร.*-0\.70/s);
+    assert.match(html, /<tr class="total"><td colspan="2">รวม<\/td><td>0\.30<\/td><td>1\.00<\/td><td><\/td><\/tr>/);
   } finally { delete globalThis.window; }
 });
 
