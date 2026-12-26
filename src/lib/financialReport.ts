@@ -62,9 +62,9 @@ export function printFinancialReport(report: Report, preview = false) {
   const last = rows.pop();
   return printPages(title, `
     <style>
-      .ledger{width:180mm;margin:auto;font-size:16px}
+      .ledger{width:180mm;margin:auto;font-size:16pt}
       @media print{body>button{display:none!important}}
-      .ledger h1{font-size:20px;text-align:center;margin-bottom:2mm;overflow-wrap:anywhere}
+      .ledger h1{font-size:18pt;text-align:center;margin-bottom:2mm;overflow-wrap:anywhere}
       .ledger table{width:100%;border-collapse:collapse;table-layout:fixed}
       .ledger th,.ledger td{border:1px solid #000;padding:5px 8px;overflow-wrap:anywhere}
       .ledger tr,.ledger tbody:last-child{break-inside:avoid}
