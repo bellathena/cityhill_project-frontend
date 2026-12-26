@@ -70,6 +70,9 @@ export function printFinancialReport(report: Report, preview = false) {
       .ledger tr,.ledger tbody:last-child{break-inside:avoid}
       .ledger td:first-child{text-align:center}
       .ledger td:nth-child(3),.ledger td:nth-child(4){text-align:right;font-variant-numeric:tabular-nums}
+      /* The merged label shifts the totals one cell left. */
+      .ledger .total{font-weight:bold}
+      .ledger .total td:nth-child(2){text-align:right;font-variant-numeric:tabular-nums}
       .ledger .summary{border:none;text-align:left;padding:9mm 12% 0;font-weight:bold;line-height:2.4}
       .ledger .summary div{display:flex;justify-content:space-between}
       .ledger .summary div:last-child b{text-decoration:underline double}
@@ -79,7 +82,7 @@ export function printFinancialReport(report: Report, preview = false) {
     <thead><tr><th>วัน/เดือน/ปี</th><th>รายการ</th><th>รายรับ</th><th>รายจ่าย</th><th>หมายเหตุ</th></tr></thead>
     <tbody>${rows.join('')}</tbody>
     <tbody>${last}
-      <tr><td></td><td>รวม</td><td>${fmtNum(income)}</td><td>${fmtNum(expense)}</td><td></td></tr>
+      <tr class="total"><td colspan="2">รวม</td><td>${fmtNum(income)}</td><td>${fmtNum(expense)}</td><td></td></tr>
       <tr><td colspan="5" class="summary">สรุป รายรับ-รายจ่าย
         <div>รายรับ <b>${fmtNum(income)}</b></div>
         <div>รายจ่าย <b><u>${fmtNum(expense)}</u></b></div>
