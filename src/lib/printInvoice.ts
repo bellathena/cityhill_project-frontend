@@ -5,6 +5,11 @@ export const THAI_MONTHS = [
   'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม',
 ];
 
+export interface MeterReading {
+  previousReading: number | string | null;
+  currentReading: number | string | null;
+}
+
 export interface Invoice {
   id: string;
   contractId: number;
@@ -13,12 +18,14 @@ export interface Invoice {
   month: number;
   year: number;
   rent: number;
+  electricityReadings?: MeterReading[];
+  waterReadings?: MeterReading[];
   electricityUnits: number;
   electricityAmount: number;
   waterUnits: number;
   waterAmount: number;
   otherAmount: number;
-  otherItems?: { name: string; units: number; amount: number }[];
+  otherItems?: { readings?: MeterReading[]; name: string; units: number; amount: number }[];
   total: number;
   status: 'PENDING' | 'PAID';
   createdAt: string;
@@ -60,7 +67,19 @@ function amountWords(total: number): string {
     (satang % 100 ? toThaiWords(satang % 100) + 'สตางค์' : 'ถ้วน');
 }
 
+function meterDetails(readings: MeterReading[] = []) {
+  return readings.map(({ previousReading, currentReading }) => {
+    if (previousReading == null || currentReading == null) return '';
+    const before = Number(previousReading);
+    const after = Number(currentReading);
+    if (!Number.isFinite(before) || !Number.isFinite(after)) return '';
+    return ` <span class="meter">(ก่อน ${before} หลัง ${after})</span>`;
+  }).join('');
+}
+
 function buildInvoicePage(inv: Invoice): string {
+  const rentMonth = (inv.month + 1) % 12;
+  const rentYear = inv.year + (rentMonth === 0 ? 1 : 0);
   const fmtUnits = (n: number) => Number(n).toLocaleString('th-TH');
   const dateStr = new Date(inv.createdAt).toLocaleDateString('th-TH', {
     day: 'numeric', month: 'long', year: 'numeric',
@@ -68,8 +87,8 @@ function buildInvoicePage(inv: Invoice): string {
 
   const items = [
     { name: 'ค่าเช่าห้องรวมเฟอร์นิเจอร์', units: null, amount: inv.rent },
-    { name: 'ค่าไฟฟ้า', units: inv.electricityUnits, amount: inv.electricityAmount },
-    { name: 'ค่าน้ำ', units: inv.waterUnits, amount: inv.waterAmount },
+    { name: 'ค่าไฟฟ้า', readings: inv.electricityReadings, units: inv.electricityUnits, amount: inv.electricityAmount },
+    { name: 'ค่าน้ำ', readings: inv.waterReadings, units: inv.waterUnits, amount: inv.waterAmount },
     ...(inv.otherItems ?? []),
   ];
 
@@ -90,7 +109,7 @@ function buildInvoicePage(inv: Invoice): string {
   </div>
 
   <table class="charges">
-    <caption>รายการประจำเดือน ${THAI_MONTHS[inv.month]} ${inv.year}</caption>
+    <caption>รายการประจำเดือน ${THAI_MONTHS[rentMonth]} ${rentYear}</caption>
     <colgroup><col/><col style="width:23%"/><col style="width:30%"/></colgroup>
     <thead>
       <tr><th scope="col">รายการ</th><th scope="col">จำนวนหน่วย</th><th scope="col">จำนวนเงิน (บาท)</th></tr>
@@ -98,7 +117,7 @@ function buildInvoicePage(inv: Invoice): string {
     <tbody>
       ${items.map(item => `
       <tr>
-        <th scope="row">${escapeText(item.name)}</th>
+        <th scope="row">${escapeText(item.name)}${meterDetails(item.readings)}</th>
         <td>${item.units == null ? '—' : fmtUnits(item.units)}</td>
         <td>${fmtNum(item.amount)}</td>
       </tr>`).join('')}
@@ -158,6 +177,7 @@ const printStyles = `
   .charges thead th{font-size:17px;background:#f2f2f2;border-bottom:1.5px solid #333}
   .charges thead th:first-child,.charges tbody th{text-align:left}
   .charges tbody th{font-weight:normal}
+  .charges .meter{font-size:0.85em;display:inline-block;max-width:100%}
   .charges tfoot th,.charges tfoot td{border-top:2px solid #333;font-weight:bold;font-size:22px;padding-block:10px}
   .words-row{text-align:center;font-size:17px;margin:12px 0 24px;line-height:1.7}
   .words-inner{display:inline-block;border-bottom:1px solid #000;min-width:340px;text-align:center;padding:0 8px}
@@ -166,8 +186,8 @@ const printStyles = `
   .sig-line{display:inline-block;border-bottom:1px solid #000;min-width:180px}
   .notes{margin-top:auto;font-size:15px;line-height:1.65;border-top:1px solid #888;padding-top:10px;break-inside:avoid}
   .notes ol{padding-left:1.6em}
-  .statement{width:180mm;margin:auto;font:16px/1.5 'TH Sarabun New','Angsana New',Sarabun,serif}
-  .statement h1{text-align:center;font-size:20px}
+  .statement{width:180mm;margin:auto;font:16pt/1.5 'TH Sarabun New','Angsana New',Sarabun,serif}
+  .statement h1{text-align:center;font-size:18pt}
   .statement header{line-height:2;margin:2mm 0 5mm;break-inside:avoid;break-after:avoid}
   .statement-info{display:grid;grid-template-columns:54% 46%;overflow-wrap:anywhere}
   /* Draw each grid line once without relying on collapsed borders in print. */
@@ -180,7 +200,8 @@ const printStyles = `
   .statement td:nth-child(2){text-align:left;word-spacing:1em}
   .statement td:last-child{text-align:right}
   .statement .net-total{font-weight:bold}
-  .statement .signatures{display:flex;justify-content:center;gap:25mm;padding-top:13mm;line-height:2;text-align:center;break-before:avoid;break-inside:avoid}
+  /* Grid, not flex: Chrome splits a flex row across pages despite break-inside:avoid. */
+  .statement .signatures{display:grid;grid-template-columns:auto auto;justify-content:center;gap:25mm;padding-top:13mm;line-height:2;text-align:center;break-before:avoid;break-inside:avoid}
   @page statement{size:A4 portrait;margin:0}
   @media print{
     /* Keep the margins inside each sheet so the browser has no space for its URL and title. */
@@ -298,7 +319,7 @@ export function printStatement(number: string, date: string, period: string,
     timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric',
   });
   const items = rows.map((row, i) => `<tr><td>${i + 1}</td><td>${escapeText(row.name)}</td>
-    <td>${row.room}</td><td>${fmtNum(row.balance / 100)}</td></tr>`);
+    <td>${row.room}</td><td>${fmtNum(row.amount / 100)}</td></tr>`);
   const last = items.pop();
   return printPages(`ใบวางบิล ${number}`, `
     <main class="statement">

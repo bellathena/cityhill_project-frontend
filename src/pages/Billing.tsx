@@ -13,10 +13,10 @@ import type { CustomerType } from '../types';
 import { BillingInvoiceTable } from '../component/BillingInvoiceTable';
 import api from '../lib/axios';
 import { useToast } from '../context/ToastContext';
-import { printInvoice, printReceipt, printAllInvoices, type Invoice as PrintInvoice, THAI_MONTHS } from '../lib/printInvoice';
+import { printInvoice, printReceipt, printAllInvoices, type Invoice as PrintInvoice, type MeterReading, THAI_MONTHS } from '../lib/printInvoice';
 
 interface UtilityType { id: number; uType: string; ratePerUnit: number; useMeter: boolean; }
-interface UsageRecord { monthlyContractId: number | null; id: number; roomId: number; recordDate: string; utilityUnit: number; uTypeId: number; month: number; year: number; }
+interface UsageRecord extends MeterReading { monthlyContractId: number | null; id: number; roomId: number; recordDate: string; utilityUnit: number; uTypeId: number; month: number; year: number; }
 interface Contract {
   startDate: string; endDate?: string;
   id: number; roomId: number; customerId: number; monthlyRentRate: number; contractStatus: string;
@@ -68,12 +68,12 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
       setLoading(true);
       setLoadFailed(false);
       const [invRes, contRes, utilRes, usageRes] = await Promise.all([
-        api.get('/invoices'),
+        statementOnly ? null : api.get('/invoices'),
         api.get('/monthly-contracts'),
         statementOnly ? null : api.get('/utilities'),
         statementOnly ? null : api.get('/utility-usages'),
       ]);
-      setInvoices(invRes.data || []);
+      setInvoices(invRes?.data || []);
       setContracts(contRes.data || []);
       setUtilities(utilRes?.data || []);
       setUsages(usageRes?.data || []);
@@ -135,6 +135,8 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
     // Find electricity and water specifically, rest as otherItems
     let electricityUnits = 0, electricityAmount = 0;
     let waterUnits = 0, waterAmount = 0;
+    const electricityReadings: MeterReading[] = [];
+    const waterReadings: MeterReading[] = [];
     const otherItems: PrintInvoice['otherItems'] = [];
 
     roomUsages.forEach((u) => {
@@ -143,13 +145,15 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
       const amount = u.utilityUnit * ut.ratePerUnit;
       const lowerType = ut.uType.toLowerCase();
       if (lowerType.includes('ไฟ') || lowerType.includes('electric')) {
+        electricityReadings.push(u);
         electricityUnits += Number(u.utilityUnit);
         electricityAmount += amount;
       } else if (lowerType.includes('น้ำ') || lowerType.includes('water')) {
+        waterReadings.push(u);
         waterUnits += Number(u.utilityUnit);
         waterAmount += amount;
       } else {
-        otherItems.push({ name: ut.uType, units: Number(u.utilityUnit), amount });
+        otherItems.push({ name: ut.uType, readings: [u], units: Number(u.utilityUnit), amount });
       }
     });
 
@@ -161,6 +165,8 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
       month: invDate.getMonth(),
       year: invDate.getFullYear() + 543,
       rent,
+      electricityReadings,
+      waterReadings,
       electricityUnits,
       electricityAmount,
       waterUnits,
@@ -312,9 +318,11 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
     const statement = (
       <TeacherStatement
         key={`${selectedYear}-${selectedMonth}`}
-        invoices={filteredMonthInvoices}
-        period={`${THAI_MONTHS[selectedMonth]} ${selectedYear + 543}`}
-        floor={selectedFloor === 'all' ? 'ทุกชั้น' : 'ชั้น ' + selectedFloor}
+        contracts={contracts}
+        period={period}
+        periodLabel={`${THAI_MONTHS[selectedMonth]} ${selectedYear + 543}`}
+        floor={selectedFloor}
+        floorLabel={selectedFloor === 'all' ? 'ทุกชั้น' : 'ชั้น ' + selectedFloor}
         defaultNumber={`${String(selectedYear + 543).slice(-2)}${String(selectedMonth + 1).padStart(2, '0')}01`}
       />
     );
@@ -324,9 +332,9 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
         <h1 className="text-2xl font-bold text-gray-800">ใบวางบิลหอพักอาจารย์</h1>
         {filters}
         <section className="rounded-lg bg-white p-5 shadow">
-          {loading ? <Loading label="กำลังโหลดใบแจ้งหนี้…" /> : loadFailed ? (
+          {loading ? <Loading label="กำลังโหลดสัญญาเช่า…" /> : loadFailed ? (
             <div role="alert" className="flex items-center gap-3">
-              โหลดใบแจ้งหนี้ไม่สำเร็จ <Button onClick={fetchAll}>ลองอีกครั้ง</Button>
+              โหลดสัญญาเช่าไม่สำเร็จ <Button onClick={fetchAll}>ลองอีกครั้ง</Button>
             </div>
           ) : statement}
         </section>
