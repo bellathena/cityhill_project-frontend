@@ -78,6 +78,8 @@ function meterDetails(readings: MeterReading[] = []) {
 }
 
 function buildInvoicePage(inv: Invoice): string {
+  const rentMonth = (inv.month + 1) % 12;
+  const rentYear = inv.year + (rentMonth === 0 ? 1 : 0);
   const fmtUnits = (n: number) => Number(n).toLocaleString('th-TH');
   const dateStr = new Date(inv.createdAt).toLocaleDateString('th-TH', {
     day: 'numeric', month: 'long', year: 'numeric',
@@ -107,7 +109,7 @@ function buildInvoicePage(inv: Invoice): string {
   </div>
 
   <table class="charges">
-    <caption>รายการประจำเดือน ${THAI_MONTHS[inv.month]} ${inv.year}</caption>
+    <caption>รายการประจำเดือน ${THAI_MONTHS[rentMonth]} ${rentYear}</caption>
     <colgroup><col/><col style="width:23%"/><col style="width:30%"/></colgroup>
     <thead>
       <tr><th scope="col">รายการ</th><th scope="col">จำนวนหน่วย</th><th scope="col">จำนวนเงิน (บาท)</th></tr>
