@@ -1,3 +1,4 @@
+import { invoicePaymentState, satang } from './billing.ts';
 import type { teacherStatement } from './teacherStatement';
 
 export const THAI_MONTHS = [
@@ -253,7 +254,7 @@ export interface ReceiptInvoice {
   invoiceDate: string;
   paymentStatus: string;
   grandTotal: number | string;
-  monthlyContract?: { roomId: number; customer?: { fullName: string } };
+  monthlyContract?: { roomId: number; room?: { roomNumber: number; floor?: number | string }; customer?: { fullName: string } };
   payments?: { id: number; amountPaid: number; paymentMethod: string; paymentDate: string }[];
 }
 
@@ -266,20 +267,36 @@ export function paymentMethodLabel(method: string): string {
   }
 }
 
-export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolean {
-  const payment = invoice.payments?.find(p => p.id === paymentId);
-  if (invoice.paymentStatus !== 'PAID' || !payment) return false;
-  const amount = Number(payment.amountPaid);
-  if (amount === 0 && (!/^0+(\.0+)?$/.test(String(invoice.grandTotal)) ||
-      !/^0+(\.0+)?$/.test(String(payment.amountPaid)) || invoice.payments?.length !== 1)) return false;
-  const paidAt = new Date(payment.paymentDate);
-  if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(paidAt.getTime())) return false;
+export type ReceiptPayment = NonNullable<ReceiptInvoice['payments']>[number];
+export interface ReceiptEntry { invoice: ReceiptInvoice; payment: ReceiptPayment | null }
 
+export function validReceiptPayment(invoice: ReceiptInvoice, payment: ReceiptPayment): boolean {
+  if (invoice.paymentStatus !== 'PAID' || !Number.isSafeInteger(payment.id) || payment.id <= 0) return false;
+  if (!/^\d+(\.\d{1,2})?$/.test(String(payment.amountPaid))) return false;
+  if (Number(payment.amountPaid) === 0 && (!/^0+(\.0+)?$/.test(String(invoice.grandTotal)) ||
+      invoice.payments?.length !== 1)) return false;
+  return !!payment.paymentDate && Number.isFinite(Date.parse(payment.paymentDate));
+}
+
+export function receiptAmount({ invoice, payment }: ReceiptEntry) {
+  return payment ? satang(payment.amountPaid) : invoicePaymentState(invoice).balance;
+}
+
+export function canPrintAdvance(invoice: ReceiptInvoice) {
+  if (!['PENDING', 'OVERDUE'].includes(invoice.paymentStatus) ||
+      !/^\d+(\.\d{1,2})?$/.test(String(invoice.grandTotal))) return false;
+  const { mismatch, balance } = invoicePaymentState(invoice);
+  return !mismatch && Number.isSafeInteger(balance) && (invoice.payments ?? []).every(p =>
+    /^\d+(\.\d{1,2})?$/.test(String(p.amountPaid)) && Number(p.amountPaid) > 0);
+}
+
+function receiptPages({ invoice, payment }: ReceiptEntry) {
+  const amount = receiptAmount({ invoice, payment }) / 100;
   // Rent is paid for the month after the bill, as on the invoice. Bangkok is UTC+7 all year.
   const billed = new Date(Date.parse(invoice.invoiceDate) + 7 * 3600_000);
   const rentMonth = (billed.getUTCMonth() + 1) % 12;
   const period = `${THAI_MONTHS[rentMonth]} ${billed.getUTCFullYear() + (rentMonth === 0 ? 1 : 0) + 543}`;
-  const number = `RC-${payment.id}`;
+  const number = payment ? `RC-${payment.id}` : '....................';
   const contract = invoice.monthlyContract;
   const page = (copy: boolean) => `
 <div class="page">
@@ -290,25 +307,37 @@ export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolea
   <div class="receipt-info">
     <div>เลขที่ใบเสร็จ <strong>${escapeText(number)}</strong></div>
     <div>วันที่รับเงิน .......... / .......... / ..........</div>
-    <div>ได้รับเงินจาก <strong>${escapeText(contract?.customer?.fullName ?? '—')}</strong></div>
+    <div>${payment ? 'ได้รับเงินจาก' : 'ชื่อผู้ชำระเงิน'} <strong>${escapeText(contract?.customer?.fullName ?? '—')}</strong></div>
     <div>ห้อง ${escapeText(String(contract?.roomId ?? '—'))}</div>
   </div>
   <table class="charges">
-    <colgroup><col/><col style="width:25%"/><col style="width:31%"/></colgroup>
-    <thead><tr><th scope="col">รายการ</th><th scope="col">วิธีชำระ</th><th scope="col">จำนวนเงิน (บาท)</th></tr></thead>
+    <colgroup><col/><col style="width:34%"/></colgroup>
+    <thead><tr><th scope="col">รายการ</th><th scope="col">จำนวนเงิน (บาท)</th></tr></thead>
     <tbody><tr>
       <th scope="row">ชำระตามใบแจ้งหนี้ #${escapeText(String(invoice.id))}<br/>ประจำเดือน ${period}</th>
-      <td>${paymentMethodLabel(payment.paymentMethod)}</td>
       <td>${fmtNum(amount)}</td>
     </tr></tbody>
-    <tfoot><tr><th scope="row" colspan="2">ยอดรับเงิน (บาท)</th><td>${fmtNum(amount)}</td></tr></tfoot>
+    <tfoot><tr><th scope="row">${payment ? 'ยอดรับเงิน' : 'ยอดรวม'} (บาท)</th><td>${fmtNum(amount)}</td></tr></tfoot>
   </table>
   <div class="words-row">(<span class="words-inner">${amountWords(amount)}</span>)</div>
   <div class="sig-section receipt-signature">
     <div class="sig-block">ลงชื่อ <span class="sig-line"></span><br/>ผู้รับเงิน</div>
   </div>
 </div>`;
-  return printPages(`ใบเสร็จรับเงิน ${number}`, page(false) + page(true));
+  return page(false) + page(true);
+}
+
+export function printReceipts(entries: ReceiptEntry[]): boolean {
+  if (!entries.length || entries.some(({ invoice, payment }) =>
+    payment === null ? !canPrintAdvance(invoice) :
+      !invoice.payments?.includes(payment) || !validReceiptPayment(invoice, payment))) return false;
+  const title = entries.length === 1 && entries[0].payment ? `ใบเสร็จรับเงิน RC-${entries[0].payment.id}` : 'ใบเสร็จรับเงิน';
+  return printPages(title, entries.map(receiptPages).join(''));
+}
+
+export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolean {
+  const payment = invoice.payments?.find(p => p.id === paymentId);
+  return !!payment && printReceipts([{ invoice, payment }]);
 }
 
 export function printStatement(number: string, date: string, period: string,

@@ -28,7 +28,7 @@ test('only saved payments print an original and one watermarked copy', async () 
     for (const page of pages) {
       assert.match(page, /RC-27/);
       assert.match(page, /1,234.50/);
-      assert.match(page, /โอนเงิน/);
+      assert.doesNotMatch(page, /วิธีชำระ|โอนเงิน|รอชำระ/);
       assert.match(page, /ประจำเดือน ธันวาคม 2569/);
       assert.match(page, /วันที่รับเงิน \.{10} \/ \.{10} \/ \.{10}/);
       assert.doesNotMatch(page, /2 ธันวาคม/);
