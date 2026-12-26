@@ -275,12 +275,10 @@ export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolea
   const paidAt = new Date(payment.paymentDate);
   if (!Number.isFinite(amount) || amount < 0 || !Number.isFinite(paidAt.getTime())) return false;
 
-  const date = paidAt.toLocaleDateString('th-TH', {
-    timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric',
-  });
-  const period = new Date(invoice.invoiceDate).toLocaleDateString('th-TH', {
-    timeZone: 'Asia/Bangkok', month: 'long', year: 'numeric',
-  });
+  // Rent is paid for the month after the bill, as on the invoice. Bangkok is UTC+7 all year.
+  const billed = new Date(Date.parse(invoice.invoiceDate) + 7 * 3600_000);
+  const rentMonth = (billed.getUTCMonth() + 1) % 12;
+  const period = `${THAI_MONTHS[rentMonth]} ${billed.getUTCFullYear() + (rentMonth === 0 ? 1 : 0) + 543}`;
   const number = `RC-${payment.id}`;
   const contract = invoice.monthlyContract;
   const page = (copy: boolean) => `
@@ -291,7 +289,7 @@ export function printReceipt(invoice: ReceiptInvoice, paymentId: number): boolea
   <div class="title-sub">ใบเสร็จรับเงิน</div>
   <div class="receipt-info">
     <div>เลขที่ใบเสร็จ <strong>${escapeText(number)}</strong></div>
-    <div>วันที่รับเงิน ${date}</div>
+    <div>วันที่รับเงิน .......... / .......... / ..........</div>
     <div>ได้รับเงินจาก <strong>${escapeText(contract?.customer?.fullName ?? '—')}</strong></div>
     <div>ห้อง ${escapeText(String(contract?.roomId ?? '—'))}</div>
   </div>
