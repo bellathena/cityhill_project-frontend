@@ -156,35 +156,35 @@ const printStyles = `
   @font-face{font-family:Sarabun;src:url('/fonts/sarabun/sarabun-thai-400-normal.woff2') format('woff2');unicode-range:U+0E00-0E7F}
   @font-face{font-family:Sarabun;src:url('/fonts/sarabun/sarabun-thai-700-normal.woff2') format('woff2');font-weight:700;unicode-range:U+0E00-0E7F}
   *{margin:0;padding:0;box-sizing:border-box}
-  body{font:18px/1.5 Sarabun,'TH Sarabun New',Arial,sans-serif;background:#fff;color:#000}
-  .page{position:relative;width:180mm;min-height:266mm;margin:20px auto;border:1.5px solid #000;padding:8mm;display:flex;flex-direction:column}
-  .receipt-label{position:absolute;top:8mm;right:8mm;border:1px solid #555;padding:3px 12px;font-size:16px;font-weight:bold}
+  body{font:16px/1.5 Sarabun,'TH Sarabun New',Arial,sans-serif;background:#fff;color:#000}
+  .page{position:relative;width:180mm;min-height:266mm;margin:20px auto;border:1.5px solid #000;padding:8mm;display:flex;flex-direction:column;font:16pt/1.5 'TH Sarabun New','Angsana New',Sarabun,serif}
+  .receipt-label{position:absolute;top:8mm;right:8mm;border:1px solid #555;padding:3px 12px;font-size:16pt;font-weight:bold}
   .watermark{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-30deg);white-space:nowrap;font-size:48px;font-weight:bold;color:#000;opacity:.14;pointer-events:none;print-color-adjust:exact}
   .receipt-info{display:grid;grid-template-columns:1fr auto;gap:8px 20px;margin:24px 0 32px;overflow-wrap:anywhere}
   .receipt-info :nth-child(even){text-align:right}
   .receipt-signature{margin-top:28mm}
-  .title-main{text-align:center;font-weight:bold;font-size:22px;letter-spacing:2px}
-  .title-sub{text-align:center;font-size:26px;font-weight:bold;margin-bottom:14px}
+  .title-main{text-align:center;font-weight:bold;font-size:18pt;letter-spacing:2px}
+  .title-sub{text-align:center;font-size:20pt;font-weight:bold;margin-bottom:14px}
   .top-right{display:flex;justify-content:flex-end;margin-bottom:8px}
   .top-right-block{line-height:1.9}
   .uline{display:inline-block;border-bottom:1px solid #555;min-width:180px;text-align:center}
   .customer-row{margin-bottom:20px}
   .customer-row .uline{min-width:320px;max-width:90%;overflow-wrap:anywhere}
-  .charges{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums}
+  .charges{width:100%;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;line-height:1.25}
   .charges caption{font-weight:bold;margin-bottom:12px}
   .charges tr{break-inside:avoid}
-  .charges th,.charges td{border:1px solid #888;padding:10px 12px;text-align:right;overflow-wrap:anywhere}
-  .charges thead th{font-size:17px;background:#f2f2f2;border-bottom:1.5px solid #333}
+  .charges th,.charges td{border:1px solid #888;padding:4px 12px;text-align:right;overflow-wrap:anywhere}
+  .charges thead th{font-size:16pt;background:#f2f2f2;border-bottom:1.5px solid #333}
   .charges thead th:first-child,.charges tbody th{text-align:left}
   .charges tbody th{font-weight:normal}
   .charges .meter{font-size:0.85em;display:inline-block;max-width:100%}
-  .charges tfoot th,.charges tfoot td{border-top:2px solid #333;font-weight:bold;font-size:22px;padding-block:10px}
-  .words-row{text-align:center;font-size:17px;margin:12px 0 24px;line-height:1.7}
+  .charges tfoot th,.charges tfoot td{border-top:2px solid #333;font-weight:bold;font-size:18pt;padding-block:10px}
+  .words-row{text-align:center;font-size:16pt;margin:12px 0 24px;line-height:1.7}
   .words-inner{display:inline-block;border-bottom:1px solid #000;min-width:340px;text-align:center;padding:0 8px}
-  .sig-section{display:flex;justify-content:flex-end;font-size:16px;line-height:2;margin:12px 0 24px}
+  .sig-section{display:flex;justify-content:flex-end;font-size:16pt;line-height:2;margin:12px 0 24px}
   .sig-block{text-align:center}
   .sig-line{display:inline-block;border-bottom:1px solid #000;min-width:180px}
-  .notes{margin-top:auto;font-size:15px;line-height:1.65;border-top:1px solid #888;padding-top:10px;break-inside:avoid}
+  .notes{margin-top:auto;font-size:16pt;line-height:1.65;border-top:1px solid #888;padding-top:10px;break-inside:avoid}
   .notes ol{padding-left:1.6em}
   .statement{width:180mm;margin:auto;font:16pt/1.5 'TH Sarabun New','Angsana New',Sarabun,serif}
   .statement h1{text-align:center;font-size:18pt}
