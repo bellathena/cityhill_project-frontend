@@ -26,7 +26,8 @@ test('only saved payments print an original and one watermarked copy', async () 
     assert.doesNotMatch(pages[0], /ใบเสร็จฉบับนี้เป็นสำเนา/);
     assert.match(pages[1], /ใบเสร็จฉบับนี้เป็นสำเนา/);
     for (const page of pages) {
-      assert.doesNotMatch(page, /RC-27|เลขที่ใบเสร็จ/);
+      assert.doesNotMatch(page, /RC-27|เลขที่ใบเสร็จ|#81/);
+      assert.match(page, /ชำระตามใบแจ้งหนี้<br\/>ประจำเดือน/);
       assert.match(page, /1,234.50/);
       assert.doesNotMatch(page, /วิธีชำระ|โอนเงิน|รอชำระ/);
       assert.match(page, /ประจำเดือน ธันวาคม 2569/);

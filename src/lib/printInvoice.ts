@@ -313,7 +313,7 @@ function receiptPages({ invoice, payment }: ReceiptEntry) {
     <colgroup><col/><col style="width:34%"/></colgroup>
     <thead><tr><th scope="col">รายการ</th><th scope="col">จำนวนเงิน (บาท)</th></tr></thead>
     <tbody><tr>
-      <th scope="row">ชำระตามใบแจ้งหนี้ #${escapeText(String(invoice.id))}<br/>ประจำเดือน ${period}</th>
+      <th scope="row">ชำระตามใบแจ้งหนี้<br/>ประจำเดือน ${period}</th>
       <td>${fmtNum(amount)}</td>
     </tr></tbody>
     <tfoot><tr><th scope="row">${payment ? 'ยอดรับเงิน' : 'ยอดรวม'} (บาท)</th><td>${fmtNum(amount)}</td></tr></tfoot>
