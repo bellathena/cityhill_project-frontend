@@ -48,13 +48,6 @@ export default function MainLayout() {
     window.addEventListener("keydown", handleShortcut);
     return () => window.removeEventListener("keydown", handleShortcut);
   }, []);
-  const storedUser = (() => {
-    try { const u = localStorage.getItem('currentUser'); return u ? JSON.parse(u) : null; } catch { return null; }
-  })();
-  const currentUser = {
-    name: storedUser?.fullName || 'ผู้ใช้',
-    role: storedUser?.role || 'STAFF',
-  };
 
   // Handle responsive design
   useEffect(() => {
@@ -225,7 +218,6 @@ export default function MainLayout() {
             { icon: ClipboardList, label: "จัดการการใช้สาธารณูปโภค", path: "/utility-usage" },
             { icon: Receipt, label: "ออกบิล", path: "/billing" },
             { icon: DoorOpen, label: "จัดการการย้ายออก", path: "/move-out-settlements" },
-            // { icon: UserCog, label: "จัดการผู้ใช้งาน", path: "/users" },
           ].map((item) => {
             const Icon = item.icon;
             const isActive = isCurrent(item.path);
@@ -263,40 +255,19 @@ export default function MainLayout() {
       {/* Main Content */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* Top Bar */}
-        <header className="bg-white border-b border-gray-200 shadow-sm z-10">
-          <div className="px-4 md:px-6 py-4 flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <button
-                aria-label={sidebarOpen ? "ย่อเมนู" : "ขยายเมนู"}
-                onClick={() => setSidebarOpen(!sidebarOpen)}
-                className="p-2 hover:bg-gray-100 rounded-xl transition-all duration-200 hover:scale-105 active:scale-95"
-              >
-                {/* Switch between Menu and X icon based on state */}
-                {sidebarOpen ? (
-                  <X className="w-6 h-6 text-gray-600" />
-                ) : (
-                  <Menu className="w-6 h-6 text-gray-600" />
-                )}
-              </button>
-              
-            </div>
-
-            <div className="flex items-center gap-3">
-              {/* User Avatar & Info */}
-              <div className="flex items-center gap-3 px-4 py-2 bg-gray-50 rounded-xl">
-                <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-semibold">
-                  {currentUser.name.charAt(0)}
-                </div>
-                <div className="hidden sm:block leading-tight">
-                  <p className="text-sm font-semibold text-gray-800">{currentUser.name}</p>
-                  <p className="text-xs text-gray-500">
-                    {currentUser.role === "ADMIN" ? "ผู้ดูแล" : "พนักงาน"}
-                  </p>
-                </div>
-              </div>
-
-            </div>
-          </div>
+        <header className="bg-white border-b border-gray-200 shadow-sm z-10 px-4 md:px-6 py-2">
+          <button
+            aria-label={sidebarOpen ? "ย่อเมนู" : "ขยายเมนู"}
+            aria-expanded={sidebarOpen}
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="p-2 hover:bg-gray-100 rounded-xl transition-all duration-200 hover:scale-105 active:scale-95"
+          >
+            {sidebarOpen ? (
+              <X className="w-6 h-6 text-gray-600" />
+            ) : (
+              <Menu className="w-6 h-6 text-gray-600" />
+            )}
+          </button>
         </header>
 
         {/* Content Area */}

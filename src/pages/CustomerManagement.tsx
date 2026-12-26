@@ -1,6 +1,7 @@
+import { isAxiosError } from 'axios';
 import { focusInvalid } from '../lib/focusInvalid';
 import { Loading } from '../component/Loading';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Plus, Trash2, Edit2, Users } from 'lucide-react';
 import { Button } from '../component/ui/button';
 import { Select } from '../component/ui/select';
@@ -52,11 +53,7 @@ export const CustomerManagement: React.FC = () => {
     phone?: string;
   }>({});
 
-  useEffect(() => {
-    fetchCustomers();
-  }, []);
-
-  const fetchCustomers = async () => {
+  const fetchCustomers = useCallback(async () => {
     try {
       setIsLoading(true);
       const { data } = await api.get('/customers');
@@ -67,7 +64,9 @@ export const CustomerManagement: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [addToast]);
+
+  useEffect(() => { fetchCustomers(); }, [fetchCustomers]);
 
   const handleAdd = () => {
     setIsAddMode(true);
@@ -133,10 +132,10 @@ export const CustomerManagement: React.FC = () => {
         setIsDialogOpen(false);
         fetchCustomers();
       }
-    } catch (error: any) {
+    } catch (error) {
       console.error('Error saving customer:', error);
 
-      const responseError = error?.response?.data;
+      const responseError = isAxiosError(error) && error.response?.data;
       const messageFromServer = responseError?.message || responseError?.error;
 
       addToast(messageFromServer || 'เกิดข้อผิดพลาดในการบันทึกข้อมูล', 'error');
@@ -155,7 +154,7 @@ export const CustomerManagement: React.FC = () => {
         fetchCustomers();
       } catch (error) {
         console.error('Error deleting customer:', error);
-        addToast('เกิดข้อผิดพลาดในการลบลูกค้า', 'error');
+        addToast((isAxiosError(error) && error.response?.data?.error) || 'เกิดข้อผิดพลาดในการลบลูกค้า', 'error');
       } finally {
         setConfirmData({ isOpen: false, customerId: null });
       }

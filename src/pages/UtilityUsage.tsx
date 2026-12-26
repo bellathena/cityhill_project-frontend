@@ -1,7 +1,11 @@
+import { useBlocker } from 'react-router-dom';
+import { ConfirmDialog } from '../component/dialog';
+import { getContractFloor, inPeriod } from '../lib/billing';
+import { draftMonth, readDrafts, storeDrafts, type ReadingDraft } from '../lib/meterDrafts';
 import { useConfirmation } from '../component/useConfirmation';
 import { focusInvalid } from '../lib/focusInvalid';
 import { Loading } from '../component/Loading';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { isAxiosError } from 'axios';
 import { ClipboardList, Save, Zap, Droplets } from 'lucide-react';
 import { Button } from '../component/ui/button';
@@ -48,11 +52,13 @@ interface UsageRecord {
   year: number;
 }
 
-interface Draft {
-  value: string;
-  previous: string;
+interface Draft extends ReadingDraft {
   error?: string;
   conflict?: UsageRecord;
+}
+
+function readingBase(record: UsageRecord | undefined, meter: boolean, previous: string) {
+  return JSON.stringify([record?.id, meter, String(record?.currentReading ?? record?.utilityUnit ?? ''), previous]);
 }
 
 const validReading = (input: string) => /^\d{1,10}(\.\d{1,2})?$/.test(input);
@@ -77,16 +83,6 @@ const getUtilityColor = (uType: string) => {
   return { bg: 'bg-gray-50', border: 'border-gray-200', text: 'text-gray-700', badge: 'bg-gray-100 text-gray-800' };
 };
 
-const getContractFloor = (contract: Contract): number | undefined => {
-  if (typeof contract.room?.floor === 'number') return contract.room.floor;
-
-  const roomNumber = Number(contract.room?.roomNumber);
-  if (!Number.isFinite(roomNumber) || roomNumber <= 0) return undefined;
-
-  const derivedFloor = Math.floor(roomNumber / 100);
-  return derivedFloor > 0 ? derivedFloor : undefined;
-};
-
 export const UtilityUsage: React.FC = () => {
   const { addToast } = useToast();
   const now = new Date();
@@ -98,14 +94,35 @@ export const UtilityUsage: React.FC = () => {
   const [contracts, setContracts] = useState<Contract[]>([]);
   const [usages, setUsages] = useState<UsageRecord[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [drafts, setDrafts] = useState<Record<string, Draft>>(readDrafts);
+  const draftKeys = Object.keys(drafts);
+  const hasDrafts = draftKeys.length > 0;
+  const [backupFailed, setBackupFailed] = useState(false);
+  const blocker = useBlocker(hasDrafts);
+  useEffect(() => {
+    if (!hasDrafts && blocker.state === 'blocked') blocker.proceed();
+  }, [hasDrafts, blocker]);
+
+  useEffect(() => { setBackupFailed(!storeDrafts(drafts)); }, [drafts]);
+  useEffect(() => {
+    if (!hasDrafts) return;
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [hasDrafts]);
+
+  function discard(key: string) {
+    setDrafts(prev => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
   const [progress, setProgress] = useState<{ key: string; index: number; total: number } | null>(null);
   const saving = progress !== null;
   const { ask, confirmation } = useConfirmation();
 
-  useEffect(() => { fetchData(); }, []);
-
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setIsLoading(true);
     try {
       const [typesRes, contractsRes, usagesRes] = await Promise.all([
@@ -124,7 +141,9 @@ export const UtilityUsage: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [addToast]);
+
+  useEffect(() => { fetchData(); }, [fetchData]);
 
   const month = selectedMonth + 1;
   const period = selectedYear * 12 + month;
@@ -144,12 +163,14 @@ export const UtilityUsage: React.FC = () => {
         value: String(existing?.currentReading ?? existing?.utilityUnit ?? ''),
         previous: String(carried ?? existing?.previousReading ?? ''),
       };
-      const draft = { ...original, ...drafts[key] };
+      const base = readingBase(existing, meter, original.previous);
+      const draft: Draft = { ...original, base, ...drafts[key] };
       if (carried != null) draft.previous = String(carried);
       const dirty = draft.value !== original.value || draft.previous !== original.previous;
+      const changed = draft.base !== base;
       const units = usageUnits(draft, meter);
       return [ut.id, { key, existing, meter, locked: carried != null, otherTenant, paid,
-        draft, dirty, units, cost: (units ?? 0) * Number(ut.ratePerUnit) }] as const;
+        draft, dirty, original, changed, units, cost: (units ?? 0) * Number(ut.ratePerUnit) }] as const;
     });
     return [c.id, Object.fromEntries(cells)] as const;
   }));
@@ -174,15 +195,19 @@ export const UtilityUsage: React.FC = () => {
   ).sort((a, b) => a - b);
 
   const displayedContracts = contracts.filter((c) => {
-    if (c.startDate.slice(0, 7) > monthKey || (c.endDate && c.endDate.slice(0, 7) < monthKey)) return false;
+    if (!inPeriod(c, monthKey)) return false;
     if (selectedFloor === 'all') return true;
     return getContractFloor(c) === Number(selectedFloor);
   }).sort((a, b) => a.roomId - b.roomId);
 
+  const visible = displayedContracts.flatMap(c => utilityTypes.map(ut => ({ c, ut, cell: rowData[c.id][ut.id] })));
+  const visibleKeys = new Set(visible.map(({ cell }) => cell.key));
+  const hiddenKeys = draftKeys.filter(key => !visibleKeys.has(key));
+  const edits = visible.filter(({ cell }) => cell.dirty && !cell.otherTenant && !cell.paid);
   const handleSave = async () => {
     if (saving) return;
-    const edits = displayedContracts.flatMap(c => utilityTypes.map(ut => ({ c, ut, cell: rowData[c.id][ut.id] })))
-      .filter(({ cell }) => cell.dirty && !cell.otherTenant && !cell.paid);
+    const stale = edits.find(({ cell }) => cell.changed || cell.draft.conflict);
+    if (stale) return addToast(`ตรวจสอบค่าล่าสุดของห้อง ${stale.c.roomId} ก่อนบันทึก`, 'warning');
     if (!edits.length) return addToast('ไม่มีข้อมูลที่ต้องบันทึก', 'warning');
     const invalid = edits.find(({ cell }) => cell.units == null);
     if (invalid) {
@@ -196,10 +221,6 @@ export const UtilityUsage: React.FC = () => {
     try {
       for (const [index, { c, ut, cell }] of edits.entries()) {
         const { key, existing, draft, meter } = cell;
-        if (draft.conflict) {
-          failures.push(`ห้อง ${c.roomId} ${ut.uType}`);
-          continue;
-        }
         setProgress({ key, index: index + 1, total: edits.length });
         const payload = meter
           ? { monthlyContractId: c.id, currentReading: draft.value, previousReading: draft.previous }
@@ -225,11 +246,7 @@ export const UtilityUsage: React.FC = () => {
           const { adjustedNext, ...record } = response.data;
           const updates: UsageRecord[] = adjustedNext ? [record, adjustedNext] : [record];
           setUsages(prev => [...prev.filter(u => !updates.some(item => item.id === u.id)), ...updates]);
-          setDrafts(prev => {
-            const next = { ...prev };
-            delete next[key];
-            return next;
-          });
+          discard(key);
           saved++;
         } catch (err) {
           const details = isAxiosError(err) ? err.response?.data : undefined;
@@ -251,15 +268,25 @@ export const UtilityUsage: React.FC = () => {
   const buddhistYears = Array.from({ length: 5 }, (_, i) => now.getFullYear() - 2 + i);
   const fmt = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  const hasSavedUsage = (c: Contract) => utilityTypes.some(ut => {
+  const savedCount = (c: Contract) => utilityTypes.filter(ut => {
     const cell = rowData[c.id][ut.id];
     return cell.existing && !cell.otherTenant;
-  });
-  const filledCount = displayedContracts.filter(hasSavedUsage).length;
+  }).length;
+  const complete = (c: Contract) => utilityTypes.length > 0 && savedCount(c) === utilityTypes.length;
+  const filledCount = displayedContracts.filter(complete).length;
+  const partialCount = displayedContracts.filter(c => savedCount(c) > 0 && !complete(c)).length;
+  const hidden = hiddenKeys.length ? draftMonth(hiddenKeys[0]) : null;
 
   return (
     <div className="space-y-6">
       {confirmation}
+      <ConfirmDialog isOpen={blocker.state === 'blocked'} title={saving ? 'กำลังบันทึกข้อมูล' : 'ยังมีรายการที่ไม่ได้บันทึก'}
+        description={saving ? 'โปรดรอให้บันทึกเสร็จก่อนออกจากหน้า' :
+          `รอบันทึก ${draftKeys.length} รายการ รวมทุกชั้นและทุกเดือน\n` +
+          (backupFailed ? 'เก็บร่างไม่ได้ หากออกข้อมูลจะหาย' : 'กลับมาแก้ต่อได้ในแท็บนี้จนกว่าจะปิดแท็บ')}
+        confirmText={saving ? 'รอบันทึก' : backupFailed ? 'ออกและทิ้งข้อมูล' : 'ออกและเก็บร่าง'}
+        isDangerous={backupFailed && !saving}
+        onCancel={() => blocker.reset?.()} onConfirm={() => saving ? blocker.reset?.() : blocker.proceed?.()} />
       <div className="rounded-2xl bg-gradient-to-r from-sky-50 via-white to-emerald-50 border border-sky-100 p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -300,11 +327,22 @@ export const UtilityUsage: React.FC = () => {
           </div>
           <Button title="บันทึก (Ctrl+S)" aria-keyshortcuts="Control+s Meta+s" disabled={saving || isLoading} onClick={handleSave} className="flex items-center gap-2 whitespace-nowrap">
             <Save size={16} />
-            <span role="status">{progress ? `กำลังบันทึก ${progress.index}/${progress.total}` : 'บันทึกข้อมูล'}</span>
+            <span role="status">{progress ? `กำลังบันทึก ${progress.index}/${progress.total}` : `บันทึก${selectedFloor === 'all' ? 'ทุกชั้น' : 'ชั้น ' + selectedFloor} (${edits.length})`}</span>
           </Button>
         </div>
       </div>
 
+      {hasDrafts && <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-950">
+        <span role="status">รอบันทึก {draftKeys.length} รายการ · {backupFailed ? 'เก็บร่างไม่ได้ กรุณาบันทึกก่อนออก' : 'เก็บร่างไว้ในแท็บนี้'}</span>
+        {hidden && <Button size="sm" variant="outline" disabled={saving} onClick={() => {
+          setSelectedMonth(hidden.monthIndex);
+          setSelectedYear(hidden.year);
+          setSelectedFloor('all');
+        }}>นอกตัวกรอง {hiddenKeys.length} รายการ · ดู {THAI_MONTHS[hidden.monthIndex]} {hidden.year + 543}</Button>}
+        <Button size="sm" variant="ghost" disabled={saving} onClick={async () => {
+          if (await ask({ title: 'ทิ้งร่างทุกงวด?', description: `ล้างข้อมูลที่ยังไม่ได้บันทึก ${draftKeys.length} รายการ รวมทุกชั้นและทุกเดือน`, confirmText: 'ทิ้งร่างทั้งหมด', isDangerous: true })) setDrafts({});
+        }}>ทิ้งร่างทั้งหมด</Button>
+      </div>}
       {/* Rate summary + status */}
       <div className="flex flex-wrap gap-4">
         {utilityTypes.map((ut) => {
@@ -321,7 +359,7 @@ export const UtilityUsage: React.FC = () => {
         })}
         <div className="flex items-center gap-3 px-4 py-3 rounded-xl border bg-emerald-50 border-emerald-200">
           <div>
-            <p className="text-xs font-medium text-gray-500">บันทึกแล้ว</p>
+            <p className="text-xs font-medium text-gray-500">บันทึกครบ</p>
             <p className="text-lg font-bold text-emerald-700">{filledCount} <span className="text-xs font-normal">/ {displayedContracts.length} ห้อง</span></p>
           </div>
         </div>
@@ -334,7 +372,7 @@ export const UtilityUsage: React.FC = () => {
             บันทึกเดือน {THAI_MONTHS[selectedMonth]} {selectedYear + 543}
           </h2>
           <span className="text-sm text-gray-500">
-            {filledCount} / {displayedContracts.length} ห้องที่บันทึกอย่างน้อย 1 รายการ
+            ครบ {filledCount}/{displayedContracts.length} ห้อง · บางส่วน {partialCount} ห้อง
           </span>
         </div>
 
@@ -373,7 +411,7 @@ export const UtilityUsage: React.FC = () => {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {displayedContracts.map((c) => {
-                  const hasData = hasSavedUsage(c);
+                  const hasData = complete(c);
                   const roomTotal = getRoomTotal(c.id, c.monthlyRentRate);
 
                   return (
@@ -408,10 +446,12 @@ export const UtilityUsage: React.FC = () => {
                             <Input type="number" min="0" step="0.01" inputMode="decimal"
                               aria-label={`ห้อง ${c.roomId} ${ut.uType} ${label}`}
                               aria-invalid={dirty && units == null && (name === 'value' || !validReading(draft.previous))}
-                              disabled={saving || paid || !!latest} value={draft[name]} placeholder="—"
+                              disabled={saving || paid || !!latest || cell.changed} value={draft[name]} placeholder="—"
                               onChange={e => {
                                 const value = e.target.value;
-                                setDrafts(prev => ({ ...prev, [cell.key]: { ...draft, [name]: value, error: undefined } }));
+                                const next = { ...draft, [name]: value, error: undefined };
+                                if (next.value === cell.original.value && next.previous === cell.original.previous) discard(cell.key);
+                                else setDrafts(prev => ({ ...prev, [cell.key]: next }));
                               }}
                               className="2xl:max-w-32 bg-white text-right text-sm tabular-nums disabled:bg-gray-100" />
                           </label>
@@ -419,6 +459,12 @@ export const UtilityUsage: React.FC = () => {
 
                         return (
                           <td key={ut.id} className="px-3 py-2">
+                            {drafts[cell.key] && (cell.changed || paid || cell.otherTenant || !dirty) && (
+                              <div className="mb-1 text-sm text-amber-900">
+                                {cell.changed ? 'ข้อมูลเปลี่ยนแล้ว' : 'ตรวจสอบร่าง'} · ร่าง {draft.value || '—'} / ล่าสุด {cell.original.value || '—'}
+                                <Button size="sm" variant="outline" disabled={saving} onClick={() => discard(cell.key)}>ใช้ค่าล่าสุดแทนร่าง</Button>
+                              </div>
+                            )}
                             {cell.otherTenant ? <p className="text-xs text-amber-800">มีรายการของสัญญาอื่นแล้ว</p> : (
                               <div className={`min-w-32 2xl:min-w-48 space-y-1.5 rounded-lg border p-2 ${colors.bg} ${colors.border}`}>
                                 {meter && (cell.locked ? (
@@ -445,7 +491,8 @@ export const UtilityUsage: React.FC = () => {
                                   <button type="button" disabled={saving} className="text-xs text-blue-800 underline"
                                     onClick={() => {
                                       setUsages(prev => prev.map(u => u.id === latest.id ? latest : u));
-                                      setDrafts(prev => ({ ...prev, [cell.key]: { value: draft.value, previous: draft.previous } }));
+                                      const base = readingBase(latest, meter, cell.locked ? cell.original.previous : String(latest.previousReading ?? ''));
+                                      setDrafts(prev => ({ ...prev, [cell.key]: { value: draft.value, previous: draft.previous, base } }));
                                     }}>
                                     ค่าล่าสุด {meter ? `${latest.previousReading} → ${latest.currentReading}` : latest.utilityUnit} · รับทราบและแก้ไขต่อ
                                   </button>

@@ -1,3 +1,5 @@
+import { invoiceAmounts, satang, paymentError } from '../lib/billing';
+import { isAxiosError } from 'axios';
 import { focusInvalid } from '../lib/focusInvalid';
 import { Loading } from '../component/Loading';
 import React, { useState, useEffect } from 'react';
@@ -31,56 +33,59 @@ const Payment: React.FC = () => {
   const [invoice, setInvoice] = useState<ApiInvoice | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
-  const [savedInvoiceId, setSavedInvoiceId] = useState<number | null>(null);
-  const paymentSaved = invoice != null && savedInvoiceId === invoice.id;
+  const [refreshRequired, setRefreshRequired] = useState(false);
+  const [received, setReceived] = useState(false);
   const [form, setForm] = useState({
     paymentMethod: 'CASH',
     amountPaid: '',
     slipImage: '',
   });
 
-  useEffect(() => {
-    if (!invoiceId) return;
-    const fetch = async () => {
-      try {
-        setLoading(true);
-        const { data } = await api.get(`/invoices/${invoiceId}`);
-        setInvoice(data);
-        setForm((f) => ({ ...f, amountPaid: String(data.grandTotal) }));
-      } catch {
-        addToast('ไม่พบใบแจ้งหนี้', 'error');
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetch();
-  }, [invoiceId]);
+  function showInvoice(data: ApiInvoice, afterPayment = false) {
+    setInvoice(data);
+    const { balance } = invoiceAmounts(data);
+    setForm({ paymentMethod: 'CASH', amountPaid: (balance / 100).toFixed(2), slipImage: '' });
+    setShowErrors(false);
+    setRefreshRequired(false);
+    setReceived(afterPayment);
+  }
 
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setInvoice(null);
+    api.get<ApiInvoice>(`/invoices/${invoiceId}`, { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) showInvoice(data); })
+      .catch(() => { if (!controller.signal.aborted) addToast('โหลดใบแจ้งหนี้ไม่สำเร็จ', 'error'); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [invoiceId, addToast]);
+
+  const { paid, balance } = invoice ? invoiceAmounts(invoice) : { paid: 0, balance: 0 };
+  const error = paymentError(form.amountPaid, balance);
   const handlePay = async () => {
-    if (!invoice || submitting || invoice.paymentStatus === 'PAID') return;
-    const amount = parseFloat(form.amountPaid);
-    if (!amount || amount <= 0) {
+    if (!invoice || submitting || received || refreshRequired || invoice.paymentStatus === 'PAID' || balance <= 0) return;
+    if (error) {
       setShowErrors(true);
       focusInvalid();
-      addToast('กรุณากรอกจำนวนเงิน', 'warning');
       return;
     }
     try {
       setSubmitting(true);
-      if (!paymentSaved) {
-        await api.post('/payments', {
-          invoiceId: invoice.id,
-          paymentMethod: form.paymentMethod,
-          amountPaid: amount,
-          slipImage: form.slipImage || undefined,
-        });
-        setSavedInvoiceId(invoice.id);
+      const { data } = await api.post<{ invoice: ApiInvoice }>('/payments', {
+        invoiceId: invoice.id, paymentMethod: form.paymentMethod,
+        amountPaid: form.amountPaid, expectedBalance: (balance / 100).toFixed(2),
+        slipImage: form.slipImage || undefined,
+      });
+      if (data.invoice?.id !== invoice.id) {
+        setRefreshRequired(true);
+        return;
       }
-      const { data } = await api.put<ApiInvoice>(`/invoices/${invoice.id}`, { paymentStatus: 'PAID' });
-      setInvoice(data);
-      addToast('บันทึกการชำระเงินสำเร็จ', 'success');
-    } catch (err: any) {
-      addToast(err.response?.data?.error || 'บันทึกไม่สำเร็จ กรุณาตรวจสอบสถานะ', 'error');
+      showInvoice(data.invoice, true);
+      addToast(data.invoice.paymentStatus === 'PAID' ? 'รับชำระครบแล้ว' : 'บันทึกการชำระบางส่วนแล้ว', 'success');
+    } catch (err) {
+      setRefreshRequired(true);
+      addToast((isAxiosError(err) && err.response?.data?.error) || 'ยังยืนยันผลไม่ได้ กรุณาตรวจประวัติก่อนรับเงินซ้ำ', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -90,19 +95,21 @@ const Payment: React.FC = () => {
   const formatDate = (d: string) => new Date(d).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', year: 'numeric' });
 
   if (loading) return <Loading />;
-  if (!invoice) return <div className="p-6 text-center text-red-500">ไม่พบใบแจ้งหนี้</div>;
+  if (!invoice) return <div role="alert">โหลดใบแจ้งหนี้ไม่สำเร็จ <Button onClick={() => window.location.reload()}>ลองอีกครั้ง</Button></div>;
 
   const contract = invoice.monthlyContract;
-  const totalPaid = (invoice.payments || []).reduce((s, p) => s + Number(p.amountPaid), 0);
-  const remaining = invoice.grandTotal - totalPaid;
+  const totalPaid = paid / 100;
+  const remaining = balance / 100;
+  const closed = invoice.paymentStatus === 'PAID';
+  const mismatch = closed ? balance !== 0 : balance <= 0;
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex items-center gap-4">
-        <button onClick={() => navigate(-1)} className="p-2 hover:bg-gray-100 rounded-lg"><ArrowLeft size={20} /></button>
+        <button aria-label="กลับไปใบแจ้งหนี้" onClick={() => navigate(-1)} className="p-2 hover:bg-gray-100 rounded-lg"><ArrowLeft size={20} /></button>
         <div>
-          <h1 className="text-2xl font-semibold">{invoice.paymentStatus === 'PAID' ? 'ชำระเงินแล้ว' : 'ชำระเงิน'}</h1>
+          <h1 className="text-2xl font-semibold">{mismatch ? 'ตรวจสอบยอดรับเงิน' : closed ? 'ชำระเงินแล้ว' : paid > 0 ? 'ชำระบางส่วน' : 'ชำระเงิน'}</h1>
           <p className="text-sm text-gray-500">ใบแจ้งหนี้ #{invoice.id}</p>
         </div>
       </div>
@@ -143,7 +150,7 @@ const Payment: React.FC = () => {
               <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 text-sm p-3 bg-gray-50 rounded">
                 <span>{formatDate(p.paymentDate)} · {paymentMethodLabel(p.paymentMethod)}</span>
                 <span className="font-semibold">{fmt(p.amountPaid)} บาท</span>
-                {invoice.paymentStatus === 'PAID' && (
+                {closed && !mismatch && (
                   <Button aria-keyshortcuts={invoice.payments.length === 1 ? "Control+p Meta+p" : undefined} size="sm" onClick={() => {
                     if (!printReceipt(invoice, p.id)) addToast('เปิดใบเสร็จไม่ได้ กรุณาตรวจสอบข้อมูลและอนุญาตป๊อปอัป', 'error');
                   }}>
@@ -153,25 +160,32 @@ const Payment: React.FC = () => {
               </div>
             ))}
           </div>
-          {invoice.paymentStatus === 'PAID' && (
+          {closed && !mismatch && (
             <p className="mt-3 text-sm text-gray-600">พิมพ์ครั้งละ 2 หน้า · ต้นฉบับและสำเนาพร้อมลายน้ำ</p>
           )}
         </div>
       )}
 
       {/* Payment Form */}
-      {invoice.paymentStatus !== 'PAID' && paymentSaved && !submitting && (
-        <div role="alert" className="space-y-3 rounded-lg bg-amber-50 p-4">
-          <p>บันทึกรายการรับเงินแล้ว แต่ยังเปลี่ยนสถานะไม่ได้ กรุณาลองอัปเดตสถานะอีกครั้ง</p>
-          <Button onClick={handlePay}>ลองอัปเดตสถานะอีกครั้ง</Button>
+      {mismatch && <p role="alert" className="rounded-lg bg-amber-50 p-4 text-amber-900">
+        สถานะบิลกับยอดรับไม่ตรงกัน กรุณาตรวจสอบประวัติและหลักฐานก่อนดำเนินการ
+      </p>}
+      {refreshRequired && <div role="alert" className="space-y-3 rounded-lg bg-amber-50 p-4">
+        <p>กรุณาโหลดประวัติล่าสุดและตรวจสอบรายการก่อนรับเงินอีกครั้ง</p>
+        <Button onClick={() => window.location.reload()}>โหลดประวัติล่าสุด</Button>
+      </div>}
+      {received && !closed && !mismatch && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-blue-50 p-4">
+          <p role="status">บันทึกแล้ว · ยังมียอดค้าง {fmt(remaining)} บาท</p>
+          <Button variant="outline" onClick={() => setReceived(false)}>รับเงินเพิ่ม</Button>
         </div>
       )}
-      {invoice.paymentStatus !== 'PAID' && (!paymentSaved || submitting) && (
+      {!closed && !mismatch && !refreshRequired && !received && (
         <fieldset disabled={submitting} className="bg-white rounded-lg shadow p-6 space-y-4">
           <h2 className="font-semibold text-lg border-b pb-2">บันทึกการชำระเงิน</h2>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">วิธีชำระ</label>
-            <select
+            <label htmlFor="method" className="block text-sm font-medium text-gray-700 mb-1">วิธีชำระ</label>
+            <select id="method"
               value={form.paymentMethod}
               onChange={(e) => setForm({ ...form, paymentMethod: e.target.value })}
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
@@ -182,20 +196,24 @@ const Payment: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">จำนวนเงิน (บาท)</label>
+            <label htmlFor="amount" className="block text-sm font-medium text-gray-700 mb-1">จำนวนเงินที่รับครั้งนี้ (บาท)</label>
             <Input
-              type="number"
-              aria-invalid={showErrors && !(Number(form.amountPaid) > 0)} value={form.amountPaid}
+              id="amount" type="number" inputMode="decimal" aria-describedby="balance"
+              aria-invalid={!!error && (showErrors || !!form.amountPaid)} value={form.amountPaid}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, amountPaid: e.target.value })}
-              min="0"
+              min="0.01" max={remaining}
               step="0.01"
             />
+            <p id="balance" role="status" className={`mt-2 text-sm ${error ? 'text-red-700' : 'text-blue-800'}`}>
+              {error ? (showErrors || form.amountPaid ? error : '') : balance === satang(form.amountPaid)
+                ? 'รับยอดนี้แล้วจะชำระครบ' : `หลังรับเงินยังค้าง ${fmt((balance - satang(form.amountPaid)) / 100)} บาท`}
+            </p>
           </div>
           {form.paymentMethod === 'TRANSFER' && (
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">URL สลิปโอนเงิน (ถ้ามี)</label>
+              <label htmlFor="slip" className="block text-sm font-medium text-gray-700 mb-1">URL สลิปโอนเงิน (ถ้ามี)</label>
               <Input
-                value={form.slipImage}
+                id="slip" value={form.slipImage}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, slipImage: e.target.value })}
                 placeholder="https://..."
               />

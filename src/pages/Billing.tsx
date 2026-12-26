@@ -1,11 +1,13 @@
 import { Loading } from '../component/Loading';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Receipt, Plus, Printer as PrintAll } from 'lucide-react';
 import { Button } from '../component/ui/button';
 import { Select } from '../component/ui/select';
 import { ThaiDateField } from '../component/ui/ThaiDateField';
-import { ConfirmDialog } from '../component/dialog';
+import { useConfirmation } from '../component/useConfirmation';
+import { getContractFloor, previewBills } from '../lib/billing';
+import { isAxiosError } from 'axios';
 import { TeacherStatement } from '../component/TeacherStatement';
 import type { CustomerType } from '../types';
 import { BillingInvoiceTable } from '../component/BillingInvoiceTable';
@@ -13,9 +15,10 @@ import api from '../lib/axios';
 import { useToast } from '../context/ToastContext';
 import { printInvoice, printReceipt, printAllInvoices, type Invoice as PrintInvoice, THAI_MONTHS } from '../lib/printInvoice';
 
-interface UtilityType { id: number; uType: string; ratePerUnit: number; }
+interface UtilityType { id: number; uType: string; ratePerUnit: number; useMeter: boolean; }
 interface UsageRecord { monthlyContractId: number | null; id: number; roomId: number; recordDate: string; utilityUnit: number; uTypeId: number; month: number; year: number; }
 interface Contract {
+  startDate: string; endDate?: string;
   id: number; roomId: number; customerId: number; monthlyRentRate: number; contractStatus: string;
   customer?: { fullName: string; phone: string; customerType?: CustomerType };
   room?: { roomNumber: number; floor?: number };
@@ -43,20 +46,24 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
   const [utilities, setUtilities] = useState<UtilityType[]>([]);
   const [usages, setUsages] = useState<UsageRecord[]>([]);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creationProgress, setCreationProgress] = useState('');
+  const creating = !!creationProgress;
   const [loading, setLoading] = useState(true);
-  const [confirmDelete, setConfirmDelete] = useState<{ open: boolean; id: number | null }>({ open: false, id: null });
+  const { ask, confirmation } = useConfirmation();
+  const [failures, setFailures] = useState<string[]>([]);
+  const period = `${selectedYear}-${String(selectedMonth + 1).padStart(2, '0')}`;
+  const wrongPeriod = !selectedInvoiceDate.startsWith(period + '-');
   const [editingInvoiceDate, setEditingInvoiceDate] = useState<{ id: number; value: string } | null>(null);
-
-  useEffect(() => { fetchAll(); }, []);
 
   // Update default invoice date when month/year changes
   useEffect(() => {
-    const mm = String(selectedMonth + 1).padStart(2, '0');
-    setSelectedInvoiceDate(`${selectedYear}-${mm}-01`);
-  }, [selectedMonth, selectedYear]);
+    setSelectedInvoiceDate(period + '-01');
+    setEditingInvoiceDate(null);
+  }, [period]);
 
-  const fetchAll = async () => {
+  useEffect(() => { setFailures([]); }, [period, selectedFloor]);
+
+  const fetchAll = useCallback(async () => {
     try {
       setLoading(true);
       setLoadFailed(false);
@@ -76,24 +83,12 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [addToast, statementOnly]);
+
+  useEffect(() => { fetchAll(); }, [fetchAll]);
 
   // Filter invoices for selected month
-  const monthInvoices = invoices.filter((inv) => {
-    const d = new Date(inv.invoiceDate);
-    return d.getMonth() === selectedMonth && d.getFullYear() === selectedYear;
-  });
-
-  const getContractFloor = (contract?: Contract): number | undefined => {
-    if (!contract) return undefined;
-    if (typeof contract.room?.floor === 'number') return contract.room.floor;
-
-    const roomNumber = Number(contract.room?.roomNumber);
-    if (!Number.isFinite(roomNumber) || roomNumber <= 0) return undefined;
-
-    const derivedFloor = Math.floor(roomNumber / 100);
-    return derivedFloor > 0 ? derivedFloor : undefined;
-  };
+  const monthInvoices = invoices.filter(inv => inv.invoiceDate.startsWith(period));
 
   const floorOptions = Array.from(
     new Set(
@@ -120,24 +115,6 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
   const pendingCount = filteredMonthInvoices.filter((i) => i.paymentStatus === 'PENDING').length;
   const paidCount = filteredMonthInvoices.filter((i) => i.paymentStatus === 'PAID').length;
   const totalAmount = filteredMonthInvoices.reduce((s, i) => s + Number(i.grandTotal), 0);
-
-  // Calculate grand total for a contract from rent + utility usages.
-  // Match usages by the integer month/year fields, not by parsing recordDate
-  // (which can shift across timezones).
-  const calcGrandTotal = (contract: Contract): number => {
-    let total = contract.monthlyRentRate;
-    const roomUsages = usages.filter((u) =>
-      (u.monthlyContractId == null || u.monthlyContractId === contract.id) &&
-      u.roomId === contract.roomId &&
-      u.month === selectedMonth + 1 &&
-      u.year === selectedYear
-    );
-    roomUsages.forEach((u) => {
-      const ut = utilities.find((t) => t.id === u.uTypeId);
-      if (ut) total += u.utilityUnit * Number(ut.ratePerUnit);
-    });
-    return total;
-  };
 
   // Build breakdown for printing
   const buildPrintInvoice = (inv: ApiInvoice): PrintInvoice => {
@@ -197,79 +174,81 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
   };
 
   const handleCreateAll = async () => {
-    if (creating || loading || loadFailed) return;
-    setCreating(true);
+    if (creating || loading || loadFailed || wrongPeriod) return;
+    const bills = previewBills(contracts, invoices, usages, utilities, period, selectedFloor);
+    if (!bills.length) return addToast('ไม่มีสัญญาที่ต้องออกบิลเพิ่มในงวดและชั้นนี้', 'info');
+    const dueDate = new Date(Date.UTC(selectedYear, selectedMonth + 1, 5)).toISOString().slice(0, 10);
+    const total = bills.reduce((sum, bill) => sum + bill.total, 0);
+    const missing = bills.filter(b => b.missing.length).map(b => `ห้อง ${b.roomId} · ${b.missing.join(', ')}`);
+    const ok = await ask({
+      title: 'ตรวจสอบก่อนสร้างใบแจ้งหนี้',
+      description: [
+        `${THAI_MONTHS[selectedMonth]} ${selectedYear + 543} · ${selectedFloor === 'all' ? 'ทุกชั้น' : 'ชั้น ' + selectedFloor}`,
+        `ออกบิล ${formatDate(selectedInvoiceDate)} · ครบกำหนด ${formatDate(dueDate)}`,
+        `${bills.length} บิล · รวม ${fmt(total / 100)} บาท`,
+        'ห้อง ' + bills.map(b => b.roomId).join(', '),
+        ...(missing.length ? ['','ยังไม่รวมค่ามิเตอร์ที่ไม่ได้จด', ...missing] : []),
+      ].join('\n'),
+      confirmText: `สร้าง ${bills.length} บิล`,
+    });
+    if (!ok) return;
+    setFailures([]);
+    const errors: string[] = [];
     try {
-      const activeContracts = contracts.filter((c) => {
-        const isActive = c.contractStatus === 'ACTIVE' || c.contractStatus === 'NOTICE';
-        if (!isActive) return false;
-        if (selectedFloor === 'all') return true;
-        return getContractFloor(c) === Number(selectedFloor);
-      });
-      const existingContractIds = new Set(monthInvoices.map((i) => i.monthlyContractId));
-
-      const toCreate = activeContracts.filter((c) => !existingContractIds.has(c.id));
-      if (toCreate.length === 0) {
-        addToast('ทุกสัญญามีใบแจ้งหนี้สำหรับเดือนนี้แล้ว', 'warning');
-        return;
+      for (const [index, bill] of bills.entries()) {
+        setCreationProgress(`${index + 1}/${bills.length}`);
+        try {
+          await api.post('/invoices', {
+            monthlyContractId: bill.monthlyContractId, period, invoiceDate: selectedInvoiceDate,
+            dueDate, grandTotal: bill.total / 100,
+          });
+        } catch (err) {
+          const reason = isAxiosError(err) && err.response?.data?.error;
+          errors.push(`ห้อง ${bill.roomId} · ${reason || 'ยืนยันผลไม่ได้ กรุณาตรวจรายการ'}`);
+        }
       }
-
-      const dueMm = String(selectedMonth + 2 > 12 ? 1 : selectedMonth + 2).padStart(2, '0');
-      const dueYear = selectedMonth + 2 > 12 ? selectedYear + 1 : selectedYear;
-      const dueDate = `${dueYear}-${dueMm}-05`;
-
-      const results = await Promise.allSettled(
-        toCreate.map((c) =>
-          api.post('/invoices', {
-            monthlyContractId: c.id,
-            invoiceDate: selectedInvoiceDate,
-            dueDate,
-            grandTotal: calcGrandTotal(c),
-          })
-        )
-      );
-
-      const failed = results.filter(r => r.status === 'rejected').length;
-      if (failed) addToast(`สร้างใบแจ้งหนี้ได้ ${results.length - failed} รายการ ไม่สำเร็จ ${failed} รายการ`, 'error');
-      else addToast(`สร้างใบแจ้งหนี้ ${toCreate.length} รายการสำเร็จ`, 'success');
-      await fetchAll();
-    } catch {
-      addToast('เกิดข้อผิดพลาดในการสร้างใบแจ้งหนี้', 'error');
+      setFailures(errors);
+      addToast(`สร้างใบแจ้งหนี้แล้ว ${bills.length - errors.length}/${bills.length} บิล`, errors.length ? 'warning' : 'success');
       await fetchAll();
     } finally {
-      setCreating(false);
+      setCreationProgress('');
     }
   };
 
-  const handleDelete = async () => {
-    if (!confirmDelete.id) return;
+  const handleDelete = async (id: number) => {
+    const bill = invoices.find(i => i.id === id);
+    if (!bill || bill.paymentStatus === 'PAID' || bill.payments?.length) return;
+    const ok = await ask({
+      title: `ลบใบแจ้งหนี้ #${id}?`,
+      description: `ห้อง ${getInvoiceContract(bill)?.roomId ?? '—'} · ${THAI_MONTHS[selectedMonth]} ${selectedYear + 543}\nยอด ${fmt(Number(bill.grandTotal))} บาท · ลบแล้วกู้คืนไม่ได้`,
+      confirmText: 'ลบบิล', isDangerous: true,
+    });
+    if (!ok) return;
     try {
-      await api.delete(`/invoices/${confirmDelete.id}`);
+      await api.delete(`/invoices/${id}`);
       addToast('ลบใบแจ้งหนี้สำเร็จ', 'success');
-      fetchAll();
-    } catch {
-      addToast('ไม่สามารถลบได้', 'error');
-    } finally {
-      setConfirmDelete({ open: false, id: null });
+    } catch (err) {
+      addToast((isAxiosError(err) && err.response?.data?.error) || 'ไม่สามารถลบได้', 'error');
     }
+    await fetchAll();
   };
 
   const handlePrintOne = (inv: ApiInvoice) => printInvoice(buildPrintInvoice(inv));
   const handlePrintAll = () => printAllInvoices(filteredMonthInvoices.map(buildPrintInvoice));
 
   const handleEditInvoiceDate = (inv: ApiInvoice) => {
-    setEditingInvoiceDate({ id: inv.id, value: inv.invoiceDate });
+    setEditingInvoiceDate({ id: inv.id, value: inv.invoiceDate.slice(0, 10) });
   };
 
   const handleSaveInvoiceDate = async (id: number, newDate: string) => {
-    if (!newDate) return;
+    if (!newDate.startsWith(period + '-')) return addToast('วันที่ออกบิลต้องอยู่ในงวดที่เลือก', 'warning');
     try {
       await api.put(`/invoices/${id}`, { invoiceDate: newDate });
       addToast('อัปเดตวันที่ออกบิลสำเร็จ', 'success');
       setEditingInvoiceDate(null);
       fetchAll();
-    } catch {
-      addToast('ไม่สามารถอัปเดตวันที่ออกบิลได้', 'error');
+    } catch (err) {
+      addToast((isAxiosError(err) && err.response?.data?.error) || 'ไม่สามารถอัปเดตวันที่ออกบิลได้', 'error');
     }
   };
 
@@ -283,16 +262,18 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
 
   const statusBadge = (s: string) => {
     const map: Record<string, string> = {
+      PARTIAL: 'bg-blue-100 text-blue-800',
+      CHECK: 'bg-red-100 text-red-800',
       PENDING: 'bg-amber-100 text-amber-700',
       PAID: 'bg-green-100 text-green-700',
       OVERDUE: 'bg-red-100 text-red-700',
     };
-    const labels: Record<string, string> = { PENDING: 'รอชำระ', PAID: 'ชำระแล้ว', OVERDUE: 'เกินกำหนด' };
+    const labels: Record<string, string> = { PARTIAL: 'ชำระบางส่วน', CHECK: 'ตรวจสอบยอด', PENDING: 'รอชำระ', PAID: 'ชำระแล้ว', OVERDUE: 'เกินกำหนด' };
     return <span className={`px-2 py-1 rounded-full text-xs font-semibold ${map[s] || 'bg-gray-100 text-gray-700'}`}>{labels[s] || s}</span>;
   };
 
   const filters = (
-    <div className="bg-white rounded-lg shadow p-4 flex flex-wrap items-end gap-4">
+    <fieldset disabled={creating} className="bg-white rounded-lg shadow p-4 flex flex-wrap items-end gap-4">
       <div className="min-w-[160px]">
         <label htmlFor="billingMonth" className="block text-sm font-medium text-gray-700 mb-1">เดือน</label>
         <Select id="billingMonth" value={selectedMonth} onChange={(e) => setSelectedMonth(Number(e.target.value))}>
@@ -300,7 +281,7 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
         </Select>
       </div>
       <div className="min-w-[160px]">
-        <label htmlFor="billingYear" className="block text-sm font-medium text-gray-700 mb-1">ปี (ค.ศ.)</label>
+        <label htmlFor="billingYear" className="block text-sm font-medium text-gray-700 mb-1">ปี พ.ศ. (ค.ศ.)</label>
         <Select id="billingYear" value={selectedYear} onChange={(e) => setSelectedYear(Number(e.target.value))}>
           {buddhistYears.map((y) => (<option key={y} value={y}>{y + 543} ({y})</option>))}
         </Select>
@@ -309,6 +290,7 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
         <div className="min-w-[180px]">
           <label className="block text-sm font-medium text-gray-700 mb-1">วันที่ออกบิล</label>
           <ThaiDateField
+            label="วันที่ออกบิล" invalid={wrongPeriod}
             value={selectedInvoiceDate}
             onChange={(value) => setSelectedInvoiceDate(value)}
           />
@@ -323,7 +305,7 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
           ))}
         </Select>
       </div>
-    </div>
+    </fieldset>
   );
 
   if (statementOnly) {
@@ -366,8 +348,8 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button disabled={creating || loading || loadFailed} onClick={handleCreateAll} className="flex items-center gap-2">
-              <Plus size={16} /> {creating ? 'กำลังสร้าง…' : 'สร้างใบแจ้งหนี้'}
+            <Button disabled={creating || loading || loadFailed || wrongPeriod} onClick={handleCreateAll} className="flex items-center gap-2">
+              <Plus size={16} /> {creating ? `กำลังสร้าง ${creationProgress}` : 'สร้างใบแจ้งหนี้'}
             </Button>
             {filteredMonthInvoices.length > 0 && (
               <Button aria-keyshortcuts="Control+p Meta+p" title="พิมพ์ทั้งหมด (Ctrl+P)" disabled={creating || loading || loadFailed} variant="secondary" onClick={handlePrintAll} className="flex items-center gap-2">
@@ -380,6 +362,11 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
 
       {filters}
 
+      {wrongPeriod && <p role="alert" className="text-red-700">วันที่ออกบิลต้องอยู่ในเดือนและปีที่เลือก</p>}
+      {failures.length > 0 && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
+        <strong>ตรวจสอบผลการสร้างบิล {failures.length} รายการ</strong>
+        <ul>{failures.map((message, index) => <li key={index}>{message}</li>)}</ul>
+      </div>}
       {/* Summary */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white rounded-lg shadow p-4"><p className="text-xs text-gray-500">ทั้งหมด</p><p className="text-2xl font-bold">{filteredMonthInvoices.length}</p></div>
@@ -407,7 +394,7 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
           if (inv.payments?.length !== 1) return navigate(`/billing/payment/${inv.id}`);
           if (!printReceipt(inv, inv.payments[0].id)) addToast('เปิดใบเสร็จไม่ได้ กรุณาตรวจสอบข้อมูลและอนุญาตป๊อปอัป', 'error');
         }}
-        onDelete={(invoiceId) => setConfirmDelete({ open: true, id: invoiceId })}
+        onDelete={handleDelete}
         editingInvoiceDateId={editingInvoiceDate?.id ?? null}
         editingInvoiceDateValue={editingInvoiceDate?.value ?? ''}
         onEditInvoiceDate={handleEditInvoiceDate}
@@ -415,16 +402,7 @@ const Billing = ({ statementOnly = false }: { statementOnly?: boolean }) => {
         onCancelEditInvoiceDate={handleCancelEditInvoiceDate}
       />
 
-      <ConfirmDialog
-        isOpen={confirmDelete.open}
-        title="ยืนยันการลบ"
-        description="คุณต้องการลบใบแจ้งหนี้นี้หรือไม่?"
-        confirmText="ลบ"
-        cancelText="ยกเลิก"
-        isDangerous
-        onConfirm={handleDelete}
-        onCancel={() => setConfirmDelete({ open: false, id: null })}
-      />
+      {confirmation}
     </div>
   );
 };

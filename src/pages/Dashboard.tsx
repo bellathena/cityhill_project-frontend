@@ -1,60 +1,43 @@
+import { Button } from '../component/ui/button';
 import { Loading } from '../component/Loading';
 import { useEffect, useState } from 'react';
 import { Home, Users, FileText, Clock, Receipt } from 'lucide-react';
 import api from '../lib/axios';
 
-interface Stats {
-  totalRooms: number;
-  availableRooms: number;
-  occupiedRooms: number;
-  activeContracts: number;
-  pendingInvoices: number;
-  totalCustomers: number;
-  dailyBookings: number;
+const sources = [
+  ['/rooms', 'ห้องพัก'], ['/monthly-contracts', 'สัญญา'], ['/invoices', 'ใบแจ้งหนี้'],
+  ['/customers', 'ลูกค้า'], ['/daily-bookings', 'การเช่ารายวัน'],
+];
+
+async function fetchStats() {
+  const failed: string[] = [];
+  const [rooms, contracts, invoices, customers, bookings] = await Promise.all(sources.map(async ([path, label]) => {
+    try {
+      const { data } = await api.get(path);
+      if (Array.isArray(data)) return data;
+    } catch {
+      // Other cards can still show their own results.
+    }
+    failed.push(label);
+    return null;
+  }));
+  return {
+    failed,
+    totalRooms: rooms?.length,
+    availableRooms: rooms?.filter(r => r.currentStatus === 'AVAILABLE').length,
+    occupiedRooms: rooms?.filter(r => r.currentStatus === 'OCCUPIED_M' || r.currentStatus === 'OCCUPIED_D').length,
+    activeContracts: contracts?.filter(c => c.contractStatus === 'ACTIVE' || c.contractStatus === 'NOTICE').length,
+    pendingInvoices: invoices?.filter(i => i.paymentStatus === 'PENDING').length,
+    totalCustomers: customers?.length,
+    dailyBookings: bookings?.filter(b => b.bookingStatus === 'PENDING' || b.bookingStatus === 'STAYED').length,
+  };
 }
 
 const Dashboard = () => {
-  const [stats, setStats] = useState<Stats>({
-    totalRooms: 0, availableRooms: 0, occupiedRooms: 0,
-    activeContracts: 0, pendingInvoices: 0, totalCustomers: 0, dailyBookings: 0,
-  });
-  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState<Awaited<ReturnType<typeof fetchStats>>>();
+  useEffect(() => { fetchStats().then(setStats); }, []);
 
-  useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const [roomsRes, contractsRes, invoicesRes, customersRes, bookingsRes] = await Promise.all([
-          api.get('/rooms'),
-          api.get('/monthly-contracts'),
-          api.get('/invoices'),
-          api.get('/customers'),
-          api.get('/daily-bookings'),
-        ]);
-        const rooms = roomsRes.data || [];
-        const contracts = contractsRes.data || [];
-        const invoices = invoicesRes.data || [];
-        const customers = customersRes.data || [];
-        const bookings = bookingsRes.data || [];
-
-        setStats({
-          totalRooms: rooms.length,
-          availableRooms: rooms.filter((r: any) => r.currentStatus === 'AVAILABLE').length,
-          occupiedRooms: rooms.filter((r: any) => r.currentStatus === 'OCCUPIED_M' || r.currentStatus === 'OCCUPIED_D').length,
-          activeContracts: contracts.filter((c: any) => c.contractStatus === 'ACTIVE').length,
-          pendingInvoices: invoices.filter((i: any) => i.paymentStatus === 'PENDING').length,
-          totalCustomers: customers.length,
-          dailyBookings: bookings.filter((b: any) => b.bookingStatus === 'PENDING' || b.bookingStatus === 'STAYED').length,
-        });
-      } catch (error) {
-        console.error('Failed to load dashboard stats:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchStats();
-  }, []);
-
-  if (loading) return <Loading />;
+  if (!stats) return <Loading />;
 
   const cards = [
     { label: 'ห้องทั้งหมด', value: stats.totalRooms, icon: Home, color: 'bg-blue-500', bg: 'bg-blue-50' },
@@ -81,6 +64,10 @@ const Dashboard = () => {
           </div>
         </div>
       </div>
+      {stats.failed.length > 0 && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
+        <span>โหลดข้อมูล{stats.failed.join(' · ')}ไม่สำเร็จ</span>
+        <Button variant="outline" onClick={async () => setStats(await fetchStats())}>ลองอีกครั้ง</Button>
+      </div>}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {cards.map((card) => {
           const Icon = card.icon;
@@ -91,7 +78,7 @@ const Dashboard = () => {
               </div>
               <div>
                 <p className="text-sm text-gray-600">{card.label}</p>
-                <p className="text-2xl font-bold text-gray-800">{card.value}</p>
+                <p className="text-2xl font-bold text-gray-800">{card.value ?? '—'}</p>
               </div>
             </div>
           );

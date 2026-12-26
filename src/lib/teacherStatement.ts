@@ -1,3 +1,4 @@
+import { invoiceAmounts } from './billing.ts';
 import type { CustomerType } from '../types';
 
 export interface StatementInvoice {
@@ -9,8 +10,6 @@ export interface StatementInvoice {
   paymentStatus: string;
   payments?: { amountPaid: number | string }[];
 }
-
-const satang = (amount: number | string) => Math.round(Number(amount) * 100);
 
 // The caller supplies one billing month. Never choose between duplicate invoices by date alone.
 export function teacherStatement(invoices: StatementInvoice[], choices: Record<number, number>) {
@@ -34,9 +33,7 @@ export function teacherStatement(invoices: StatementInvoice[], choices: Record<n
       continue;
     }
     if (invoice.paymentStatus === 'PAID') continue;
-    const amount = satang(invoice.grandTotal);
-    const paid = (invoice.payments ?? []).reduce((sum, p) => sum + satang(p.amountPaid), 0);
-    const balance = amount - paid;
+    const { amount, paid, balance } = invoiceAmounts(invoice);
     if (balance <= 0) continue;
     rows.push({ id: invoice.id, room: invoice.monthlyContract.roomId,
       name: invoice.monthlyContract.customer.fullName, amount, paid, balance });
